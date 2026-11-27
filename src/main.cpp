@@ -1,0 +1,403 @@
+// main.cpp - ECU simulator firmware, ESP32-S3.
+//
+// Core 1, CAN task (priority 20): TWAI receive -> Simulator::onFrame, ISO-TP
+//   consecutive frames, model tick every 10 ms, command queue, vehicle-change
+//   state machine, status snapshot every 100 ms. It never waits on Wi-Fi.
+// Core 0, UI task (priority 5): encoders (PCNT hardware decode), key switch,
+//   start button, CEL output, 20x4 LCD.
+// Core 0, Arduino loop(): DNS catch-all + web server (web.cpp).
+#include <Arduino.h>
+#include <ESP32Encoder.h>
+#include <LiquidCrystal_I2C.h>
+#include <Wire.h>
+#include <driver/twai.h>
+#include <esp_timer.h>
+
+#include "pins.h"
+#include "shared.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#warning "include/secrets.h missing: building with the example placeholder password"
+#include "secrets.example.h"
+#endif
+
+using namespace obdsim;
+
+QueueHandle_t g_cmdQ;
+SemaphoreHandle_t g_simMux;
+Status g_status;
+Simulator g_sim;
+bool g_placeholderPassword = false;
+
+static LiquidCrystal_I2C lcd(LCD_ADDR, 20, 4);
+static ESP32Encoder encProf, encEct, encApp, encVss;
+
+// Most EC11s: 20 detents, 20 pulses/rev -> 4 quadrature counts per click.
+// Spin one click at a time and watch Serial; set 2 if every click moves two.
+constexpr int COUNTS_PER_DETENT = 4;
+
+// ============================================================== TWAI =======
+static bool g_twaiRunning = false;
+static uint32_t g_busErrors = 0;
+static bool g_busOff = false;
+
+static bool twaiStart() {
+  twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)PIN_CAN_TX, (gpio_num_t)PIN_CAN_RX, TWAI_MODE_NORMAL);
+  g.rx_queue_len = 32;
+  g.tx_queue_len = 32;
+  g.intr_flags = ESP_INTR_FLAG_LEVEL1 | ESP_INTR_FLAG_IRAM;
+  twai_timing_config_t t = TWAI_TIMING_CONFIG_500KBITS();
+  twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();   // 0x7DF + 0x7E0-0x7E7; filtered in software
+  if (twai_driver_install(&g, &t, &f) != ESP_OK) return false;
+  if (twai_start() != ESP_OK) { twai_driver_uninstall(); return false; }
+  twai_reconfigure_alerts(TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED | TWAI_ALERT_BUS_ERROR, nullptr);
+  g_twaiRunning = true;
+  g_busOff = false;
+  return true;
+}
+
+// Stop and uninstall: the transceiver's TX sits recessive, as if the ECU
+// were unplugged. No ACKs either, so the tool sees a dead bus.
+static void twaiStop() {
+  if (!g_twaiRunning) return;
+  twai_stop();
+  twai_driver_uninstall();
+  g_twaiRunning = false;
+}
+
+static bool canTx(const CanFrame& f, void*) {
+  if (!g_twaiRunning || g_busOff) return false;
+  twai_message_t m = {};
+  m.identifier = f.id;
+  m.data_length_code = f.dlc;
+  memcpy(m.data, f.data, 8);
+  return twai_transmit(&m, 0) == ESP_OK;   // never block the CAN task
+}
+
+static void* psAlloc(size_t n) {
+  void* p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : malloc(n);
+}
+
+// ============================================================== CAN task ===
+enum class ChangeState : uint8_t { Idle, PowerOff };
+static ChangeState g_change = ChangeState::Idle;
+static uint32_t g_changeUntil = 0;
+static uint8_t g_pendingSlot = 0;
+
+static void beginVehicleChange(uint8_t slot) {
+  const Profile* p = profileAt(slot);
+  if (!p || !p->enabled) return;
+  twaiStop();
+  digitalWrite(PIN_DLC16, LOW);   // tool loses power, like being unplugged
+  g_pendingSlot = slot;
+  g_changeUntil = millis() + g_sim.settings.pin16OffSec * 1000u;
+  g_change = ChangeState::PowerOff;
+}
+
+static void handleCmd(const Cmd& c, uint32_t now) {
+  switch (c.type) {
+    case CmdType::SelectProfile: beginVehicleChange((uint8_t)c.a); break;
+    case CmdType::Key: g_sim.setKey(c.a != 0, now); break;
+    case CmdType::Start: g_sim.start(now); break;
+    case CmdType::Stall: g_sim.stall(); break;
+    case CmdType::App: g_sim.setApp(c.f, now, c.a != 0); break;
+    case CmdType::Vss: g_sim.setVss(c.f); break;
+    case CmdType::Ect: g_sim.setEct(c.f); break;
+    case CmdType::Fuel: g_sim.setFuel(c.f); break;
+    case CmdType::Ambient: g_sim.setAmbient(c.f); break;
+    case CmdType::Fault: g_sim.setFault((uint8_t)c.a, c.b != 0); break;
+    case CmdType::Clear: g_sim.clearCodes(c.a == 255 ? -1 : c.a); break;
+    case CmdType::GlitchMode: g_sim.setGlitchMode((GlitchMode)c.a, now); break;
+    case CmdType::GlitchPlay: g_sim.glitchPlay(c.a != 0); break;
+    case CmdType::GlitchStep: g_sim.glitchStep(c.a); break;
+    case CmdType::GlitchSeek: g_sim.glitchSeek((uint16_t)c.a); break;
+    case CmdType::Setting: {
+      Settings& s = g_sim.settings;
+      switch (c.a) {
+        case SET_DRIVE_CYCLE: s.driveCycleSec = (uint16_t)constrain((int)c.f, 30, 1800); break;
+        case SET_QUICK_TRIPS: s.quickTrips = c.f != 0; break;
+        case SET_KEYOFF_SILENT: s.keyOffSilent = c.f != 0; break;
+        case SET_PIN16_OFF: s.pin16OffSec = (uint8_t)constrain((int)c.f, 1, 15); break;
+        case SET_GLITCH_RATE: s.glitchRatePerMin = constrain(c.f, 0.5f, 30.0f); break;
+      }
+      break;
+    }
+  }
+}
+
+static void publishStatus() {
+  Status s = {};
+  const Profile* p = g_sim.profile();
+  s.slot = g_change == ChangeState::PowerOff ? g_pendingSlot : g_sim.slot();
+  s.changing = g_change != ChangeState::Idle;
+  s.changeLeftMs = s.changing ? (uint16_t)min<int32_t>(60000, (int32_t)(g_changeUntil - millis())) : 0;
+  const LiveState& v = g_sim.served();
+  s.keyOn = g_sim.live().keyOn;
+  s.running = g_sim.live().running;
+  s.cranking = g_sim.cranking();
+  s.cel = g_sim.celLamp();
+  s.app = g_sim.appKnob(); s.vss = g_sim.vssKnob(); s.ectKnob = g_sim.ectKnob();
+  s.fuel = g_sim.fuelKnob(); s.ambient = g_sim.ambientKnob();
+  s.rpm = v.rpm; s.ect = v.ectC; s.mapKpa = v.mapKpa; s.mafGs = v.mafGs; s.o2v = v.o2v[0];
+  s.stft = v.stft[0]; s.loadPct = v.loadPct; s.moduleV = v.moduleV; s.boostKpa = v.boostActKpa;
+  s.diesel = p && p->diesel; s.glowLamp = v.glowLamp;
+  if (p) {
+    s.nModules = p->nModules;
+    for (uint8_t i = 0; i < p->nModules; i++) {
+      ModuleStatus& m = s.mod[i];
+      const ModuleRt& r = g_sim.moduleRt(i);
+      strncpy(m.acronym, p->modules[i].acronym, 5);
+      m.respId = p->modules[i].respId;
+      m.online = g_sim.moduleOnline(i) && !s.changing;
+      m.mil = g_sim.milOn(i);
+      g_sim.pid01Bytes(i, m.pid01);
+      m.nPend = r.pending.n; m.nConf = r.confirmed.n; m.nPerm = r.permanent.n;
+      for (uint8_t k = 0; k < r.pending.n; k++) m.pend[k] = r.pending.e[k].code;
+      for (uint8_t k = 0; k < r.confirmed.n; k++) m.conf[k] = r.confirmed.e[k].code;
+      for (uint8_t k = 0; k < r.permanent.n; k++) m.perm[k] = r.permanent.e[k].code;
+      m.ffValid = r.ffValid; m.ffDtc = r.ffDtc;
+    }
+    s.nFaults = p->nFaults;
+    for (uint8_t i = 0; i < p->nFaults; i++) {
+      s.fault[i].active = g_sim.faultRt(i).active;
+      s.fault[i].triggers = g_sim.faultRt(i).triggers;
+    }
+  }
+  s.dcProgress = g_sim.driveCycleProgress();
+  s.permProgress = g_sim.permCycleProgress();
+  s.glitchMode = (uint8_t)g_sim.glitchMode();
+  s.glitchPlaying = g_sim.glitchPlaying();
+  s.glitchIdx = g_sim.glitchIndex();
+  s.glitchCount = g_sim.glitchCount();
+  s.settings = g_sim.settings;
+  s.rx = g_sim.rxCount(); s.tx = g_sim.txCount();
+  s.busErrors = g_busErrors; s.busOff = g_busOff;
+  xSemaphoreTake(g_simMux, portMAX_DELAY);
+  g_status = s;
+  xSemaphoreGive(g_simMux);
+}
+
+static void canTask(void*) {
+  uint32_t lastTick = 0, lastPub = 0;
+  for (;;) {
+    // 1. receive (1 ms timeout keeps ISO-TP CF pacing and the tick on time)
+    twai_message_t m;
+    if (g_twaiRunning && twai_receive(&m, pdMS_TO_TICKS(1)) == ESP_OK) {
+      if (!m.extd && !m.rtr && (m.identifier == kFunctionalId || (m.identifier >= 0x7E0 && m.identifier <= 0x7E7))) {
+        CanFrame f;
+        f.id = m.identifier;
+        f.dlc = m.data_length_code;
+        memset(f.data, 0, 8);
+        memcpy(f.data, m.data, min<uint8_t>(8, m.data_length_code));
+        g_sim.onFrame(f, esp_timer_get_time());
+      }
+    } else if (!g_twaiRunning) {
+      vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    g_sim.poll(esp_timer_get_time());
+
+    // 2. bus health: recover from bus-off (tool unplugged mid-frame, wiring fault)
+    if (g_twaiRunning) {
+      uint32_t alerts;
+      if (twai_read_alerts(&alerts, 0) == ESP_OK) {
+        if (alerts & TWAI_ALERT_BUS_ERROR) g_busErrors++;
+        if (alerts & TWAI_ALERT_BUS_OFF) { g_busOff = true; twai_initiate_recovery(); }
+        if (alerts & TWAI_ALERT_BUS_RECOVERED) { g_busOff = false; twai_start(); }
+      }
+    }
+
+    // 3. model + commands every 10 ms
+    uint32_t now = millis();
+    if (now - lastTick >= 10) {
+      lastTick = now;
+      Cmd c;
+      while (xQueueReceive(g_cmdQ, &c, 0) == pdTRUE) handleCmd(c, now);
+      if (g_change == ChangeState::PowerOff && (int32_t)(now - g_changeUntil) >= 0) {
+        g_sim.loadProfile(g_pendingSlot, now);
+        g_change = ChangeState::Idle;
+        digitalWrite(PIN_DLC16, HIGH);
+        twaiStart();
+      }
+      xSemaphoreTake(g_simMux, portMAX_DELAY);   // frame buffer writes happen in tick()
+      g_sim.tick(now);
+      xSemaphoreGive(g_simMux);
+    }
+    if (now - lastPub >= 100) {
+      lastPub = now;
+      publishStatus();
+    }
+  }
+}
+
+// ============================================================== UI task ====
+static int detents(ESP32Encoder& e) {
+  int64_t c = e.getCount();
+  int d = (int)(c / COUNTS_PER_DETENT);
+  if (d) e.setCount(c - (int64_t)d * COUNTS_PER_DETENT);
+  return d;
+}
+
+struct Debounce {
+  uint8_t pin;
+  bool state = false;   // true = closed (active low)
+  uint32_t since = 0;
+  bool update(uint32_t now) {   // returns true on a change
+    bool raw = digitalRead(pin) == LOW;
+    if (raw == state) { since = now; return false; }
+    if (now - since < 30) return false;
+    state = raw;
+    since = now;
+    return true;
+  }
+};
+
+static void lcdLine(uint8_t row, const char* text) {
+  char b[21];
+  snprintf(b, sizeof b, "%-20.20s", text);
+  lcd.setCursor(0, row);
+  lcd.print(b);
+}
+
+static void codeSummary(const Status& s, char* out, size_t n) {
+  int pend = 0, conf = 0, perm = 0;
+  for (uint8_t i = 0; i < s.nModules; i++) { pend += s.mod[i].nPend; conf += s.mod[i].nConf; perm += s.mod[i].nPerm; }
+  snprintf(out, n, "Pnd%d Cur%d Perm%d %s", pend, conf, perm, s.cel ? "CEL" : "");
+}
+
+static void uiTask(void*) {
+  Debounce key{PIN_KEY}, start{PIN_START}, profBtn{PIN_PROF_BTN};
+  bool selecting = false;
+  int cursor = 0;
+  uint32_t lastTurn = 0, lastLcd = 0, warnUntil = g_placeholderPassword ? millis() + 6000 : 0;
+  float ect = NAN, app = 0, vss = 0;
+  char msg[21] = "";
+  uint32_t msgUntil = 0;
+  key.state = digitalRead(PIN_KEY) == LOW;
+  postCmd(CmdType::Key, key.state ? 1 : 0);
+
+  for (;;) {
+    uint32_t now = millis();
+    Status s;
+    xSemaphoreTake(g_simMux, portMAX_DELAY);
+    s = g_status;
+    xSemaphoreGive(g_simMux);
+    if (isnan(ect)) ect = s.ectKnob;
+
+    if (key.update(now)) postCmd(CmdType::Key, key.state ? 1 : 0);
+    if (start.update(now) && start.state) postCmd(CmdType::Start);
+
+    // ECT: ambient .. 93 C (200 F), 1 C per click
+    int d = detents(encEct);
+    if (d) { ect = constrain(ect + d, s.ambient, 93.0f); postCmd(CmdType::Ect, 0, 0, ect); }
+    // APP: closed to WOT in 10 clicks (~half a turn); springs back in the model
+    d = detents(encApp);
+    if (d) { app = constrain((s.app > app ? app : s.app) + d * 10.0f, 0.0f, 100.0f); postCmd(CmdType::App, 0, 0, app); }
+    else app = s.app;
+    // VSS: 0..160 km/h, 4 km/h per click (counts only at KOER, in the model)
+    d = detents(encVss);
+    if (d) { vss = constrain(vss + d * 4.0f, 0.0f, 160.0f); postCmd(CmdType::Vss, 0, 0, vss); }
+
+    // Profile encoder: turn to browse, press to load
+    d = detents(encProf);
+    if (d) {
+      if (!selecting) { selecting = true; cursor = s.slot; }
+      cursor = (cursor + d) % profileCount();
+      if (cursor < 0) cursor += profileCount();
+      lastTurn = now;
+    }
+    if (profBtn.update(now) && profBtn.state && selecting) {
+      const Profile* p = profileAt(cursor);
+      if (p && p->enabled) {
+        if (cursor != s.slot) postCmd(CmdType::SelectProfile, cursor);
+        selecting = false;
+      } else {
+        snprintf(msg, sizeof msg, "Slot empty: capture");
+        msgUntil = now + 2000;
+      }
+    }
+    if (selecting && now - lastTurn > 8000) selecting = false;
+
+    digitalWrite(PIN_CEL, s.cel && !s.changing ? HIGH : LOW);
+
+    if (now - lastLcd >= 200) {
+      lastLcd = now;
+      char b[32];
+      const Profile* cur = profileAt(s.slot);
+      if (warnUntil && now < warnUntil) {
+        lcdLine(0, "!! DEFAULT PASSWORD");
+        lcdLine(1, "Set include/secrets.h");
+        lcdLine(2, "and reflash before");
+        lcdLine(3, "class use.");
+      } else if (selecting) {
+        lcdLine(0, "Select vehicle:");
+        for (int r = 0; r < 3; r++) {
+          int i = (cursor - 1 + r + profileCount()) % profileCount();
+          const Profile* p = profileAt(i);
+          snprintf(b, sizeof b, "%c%s", i == cursor ? '>' : ' ', p->lcdName);
+          lcdLine(r + 1, b);
+        }
+      } else if (s.changing) {
+        lcdLine(0, cur ? cur->lcdName : "");
+        lcdLine(1, "Changing vehicle...");
+        snprintf(b, sizeof b, "DLC pin 16 off %us", (unsigned)((s.changeLeftMs + 999) / 1000));
+        lcdLine(2, b);
+        lcdLine(3, "");
+      } else {
+        lcdLine(0, cur ? cur->lcdName : "No profile");
+        const char* mode = !s.keyOn ? "KEY OFF" : s.cranking ? "CRANK" : s.running ? "KOER" : "KOEO";
+        snprintf(b, sizeof b, "%-7s%5.0frpm %4.0fC", mode, s.rpm, s.ect);
+        lcdLine(1, b);
+        snprintf(b, sizeof b, "APP%3.0f%% VSS%4.0fkm/h", s.app, s.vss);
+        lcdLine(2, b);
+        if (now < msgUntil) lcdLine(3, msg);
+        else if (s.glitchMode == 2) lcdLine(3, s.glitchPlaying ? "Glitch: playing" : "Glitch: paused");
+        else { codeSummary(s, b, sizeof b); lcdLine(3, b); }
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+// ============================================================== setup ======
+void setup() {
+  pinMode(PIN_DLC16, OUTPUT);
+  digitalWrite(PIN_DLC16, LOW);   // stays off until a profile is loaded
+  pinMode(PIN_CEL, OUTPUT);
+  digitalWrite(PIN_CEL, LOW);
+  pinMode(PIN_KEY, INPUT_PULLUP);
+  pinMode(PIN_START, INPUT_PULLUP);
+  pinMode(PIN_PROF_BTN, INPUT_PULLUP);
+  Serial.begin(115200);
+
+  g_placeholderPassword = strcmp(SIM_AP_PASSWORD, SIM_PLACEHOLDER_PASSWORD) == 0;
+
+  Wire.begin(PIN_SDA, PIN_SCL);
+  lcd.init();
+  lcd.backlight();
+
+  ESP32Encoder::useInternalWeakPullResistors = puType::none;   // external 10k + 10 nF
+  encProf.attachFullQuad(PIN_PROF_A, PIN_PROF_B);
+  encEct.attachFullQuad(PIN_ECT_A, PIN_ECT_B);
+  encApp.attachFullQuad(PIN_APP_A, PIN_APP_B);
+  encVss.attachFullQuad(PIN_VSS_A, PIN_VSS_B);
+  for (ESP32Encoder* e : {&encProf, &encEct, &encApp, &encVss}) { e->setFilter(1023); e->clearCount(); }
+
+  g_cmdQ = xQueueCreate(32, sizeof(Cmd));
+  g_simMux = xSemaphoreCreateMutex();
+  g_sim.setTx(canTx, nullptr);
+  g_sim.setAllocator(psAlloc);
+  g_sim.loadProfile(0, millis());
+  publishStatus();
+
+  webBegin();   // web page live before the first vehicle answers (startup step 1)
+
+  digitalWrite(PIN_DLC16, HIGH);
+  twaiStart();
+  xTaskCreatePinnedToCore(canTask, "can", 8192, nullptr, 20, nullptr, 1);
+  xTaskCreatePinnedToCore(uiTask, "ui", 6144, nullptr, 5, nullptr, 0);
+}
+
+void loop() { webLoop(); }

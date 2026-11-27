@@ -1,0 +1,335 @@
+// Host test: compiles lib/obdsim with g++ and plays scan tool against it.
+//   cd test/host && make        (or: g++ -std=c++17 -I../../lib/obdsim/src ...)
+// It checks the captured raw bytes come back byte-for-byte, ISO-TP framing,
+// the DTC tier lifecycle, Mode 04, permanent codes and readiness.
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+#include "pid_codec.h"
+#include "simulator.h"
+
+using namespace obdsim;
+
+static int fails = 0, checks = 0;
+#define CHECK(c, ...)                                   \
+  do {                                                  \
+    checks++;                                           \
+    if (!(c)) {                                         \
+      fails++;                                          \
+      printf("FAIL %s:%d: ", __FILE__, __LINE__);       \
+      printf(__VA_ARGS__);                              \
+      printf("\n");                                     \
+    }                                                   \
+  } while (0)
+
+static std::vector<CanFrame> bus;
+static bool txHook(const CanFrame& f, void*) { bus.push_back(f); return true; }
+
+struct Tester {
+  Simulator& sim;
+  uint64_t us = 0;
+  uint32_t ms = 0;
+  explicit Tester(Simulator& s) : sim(s) {}
+  void advance(uint32_t dms) {
+    for (uint32_t i = 0; i < dms; i += 10) {
+      ms += 10; us += 10000;
+      sim.tick(ms);
+      sim.poll(us);
+    }
+  }
+  // Send a single-frame request; reassemble every responder's answer, sending
+  // flow control (BS 0, STmin 0) to its physical ID when a first frame arrives.
+  std::vector<std::pair<uint32_t, std::vector<uint8_t>>> req(uint32_t id, std::vector<uint8_t> d) {
+    bus.clear();
+    CanFrame f; f.id = id; f.dlc = 8; memset(f.data, 0x55, 8);
+    f.data[0] = (uint8_t)d.size();
+    memcpy(f.data + 1, d.data(), d.size());
+    sim.onFrame(f, us);
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> out;
+    struct Rx { uint32_t id; std::vector<uint8_t> buf; uint16_t len; uint8_t sn; };
+    std::vector<Rx> rx;
+    size_t seen = 0;
+    for (int loop = 0; loop < 400; loop++) {
+      while (seen < bus.size()) {
+        CanFrame r = bus[seen++];
+        CHECK(r.dlc == 8, "DLC must be 8");
+        uint8_t pci = r.data[0] >> 4;
+        if (pci == 0) out.push_back({r.id, std::vector<uint8_t>(r.data + 1, r.data + 1 + (r.data[0] & 0xF))});
+        else if (pci == 1) {
+          Rx x{r.id, std::vector<uint8_t>(r.data + 2, r.data + 8), (uint16_t)(((r.data[0] & 0xF) << 8) | r.data[1]), 1};
+          rx.push_back(x);
+          CanFrame fc; fc.id = r.id - 8; fc.dlc = 8; memset(fc.data, 0x55, 8);
+          fc.data[0] = 0x30; fc.data[1] = 0; fc.data[2] = 0;
+          sim.onFrame(fc, us);
+        } else if (pci == 2) {
+          for (auto& x : rx) if (x.id == r.id) {
+            CHECK((r.data[0] & 0xF) == (x.sn & 0xF), "CF sequence %u expected %u", r.data[0] & 0xF, x.sn & 0xF);
+            x.sn++;
+            for (int k = 1; k < 8 && x.buf.size() < x.len; k++) x.buf.push_back(r.data[k]);
+          }
+        }
+      }
+      us += 1000; sim.poll(us);
+    }
+    for (auto& x : rx) {
+      CHECK(x.buf.size() == x.len, "multi-frame from %03X incomplete %zu/%u", x.id, x.buf.size(), x.len);
+      out.push_back({x.id, x.buf});
+    }
+    return out;
+  }
+  std::vector<uint8_t> one(uint32_t id, std::vector<uint8_t> d, uint32_t from) {
+    for (auto& r : req(id, d)) if (r.first == from) return r.second;
+    return {};
+  }
+};
+
+static std::string hex(const std::vector<uint8_t>& v) {
+  std::string s; char b[4];
+  for (auto x : v) { snprintf(b, 4, "%02X ", x); s += b; }
+  return s;
+}
+static bool eq(const std::vector<uint8_t>& v, std::vector<uint8_t> w) { return v == w; }
+
+static std::vector<uint16_t> codes(Tester& t, uint8_t sid, uint32_t from) {
+  auto r = t.one(0x7DF, {sid}, from);
+  std::vector<uint16_t> c;
+  if (r.size() < 2) return c;
+  for (size_t i = 2; i + 1 < r.size(); i += 2) c.push_back((r[i] << 8) | r[i + 1]);
+  return c;
+}
+static bool hasCode(const std::vector<uint16_t>& v, uint16_t c) {
+  for (auto x : v) if (x == c) return true;
+  return false;
+}
+
+// Every listed PID must have an encoder (or a raw payload) in every profile.
+static void testEncoders() {
+  for (uint8_t sl = 0; sl < profileCount(); sl++) {
+    const Profile* p = profileAt(sl);
+    LiveState s;
+    for (uint8_t mi = 0; mi < p->nModules; mi++) {
+      const ModuleDef& m = p->modules[mi];
+      PidCtx c{p, &m, &s, {0}, 0};
+      for (uint8_t k = 0; k < m.nPids; k++) {
+        uint8_t buf[64];
+        int n = encodePid(m.pids[k], c, buf);
+        CHECK(n > 0, "%s %s PID %02X has no encoder", p->key, m.acronym, m.pids[k]);
+      }
+    }
+    if (p->vin) CHECK(vinValid(p->vin), "%s VIN check digit", p->key);
+  }
+}
+
+static void testVersa() {
+  Simulator sim; sim.setTx(txHook, nullptr);
+  CHECK(sim.loadProfile(0, 0), "load versa");
+  Tester t(sim); t.advance(200);
+  // PID 01 as captured
+  CHECK(eq(t.one(0x7DF, {0x01, 0x01}, 0x7E8), {0x41, 0x01, 0x81, 0x07, 0xE5, 0xA5}), "versa ECM PID01 %s", hex(t.one(0x7DF, {1, 1}, 0x7E8)).c_str());
+  CHECK(eq(t.one(0x7DF, {0x01, 0x01}, 0x7E9), {0x41, 0x01, 0x00, 0x04, 0x00, 0x00}), "versa TCM PID01");
+  // both answer 0100
+  auto r = t.req(0x7DF, {0x01, 0x00});
+  CHECK(r.size() == 2, "two responders to 0100, got %zu", r.size());
+  // idle values re-encode to the captured bytes
+  auto ect = t.one(0x7E0, {0x01, 0x05}, 0x7E8);
+  CHECK(ect.size() == 3 && ect[2] == 90, "ECT 50 C raw 0x5A got %s", hex(ect).c_str());
+  auto tect = t.one(0x7E1, {0x01, 0x05}, 0x7E9);
+  CHECK(tect.size() == 3 && tect[2] == 92, "TCM ECT +2");
+  auto rpm = t.one(0x7E0, {0x01, 0x0C}, 0x7E8);
+  CHECK(rpm.size() == 4 && abs(((rpm[2] << 8) | rpm[3]) / 4 - 900) < 60, "rpm ~900 got %s", hex(rpm).c_str());
+  auto c1 = t.one(0x7E0, {0x01, 0x1C}, 0x7E8), c2 = t.one(0x7E1, {0x01, 0x1C}, 0x7E9);
+  CHECK(c1.size() == 3 && c1[2] == 0x01 && c2.size() == 3 && c2[2] == 0x0D, "PID 1C per module");
+  // multi-PID request
+  auto mp = t.one(0x7E0, {0x01, 0x0C, 0x0D, 0x05}, 0x7E8);
+  CHECK(mp.size() == 1 + 3 + 2 + 2 && mp[1] == 0x0C && mp[4] == 0x0D && mp[6] == 0x05, "multi PID %s", hex(mp).c_str());
+  // unsupported PID: silence
+  CHECK(t.req(0x7DF, {0x01, 0x0B}).empty(), "MAP unsupported on Versa: silent");
+  // VIN multi-frame
+  auto vin = t.one(0x7DF, {0x09, 0x02}, 0x7E8);
+  CHECK(vin.size() == 20 && memcmp(vin.data() + 3, "3N1CN7AP3CL500456", 17) == 0, "VIN %s", hex(vin).c_str());
+  CHECK(t.one(0x7DF, {0x09, 0x02}, 0x7E9).empty(), "TCM no VIN");
+  auto name = t.one(0x7E1, {0x09, 0x0A}, 0x7E9);
+  CHECK(name.size() == 23 && memcmp(name.data() + 3, "TCM", 3) == 0 && name[7] == '-', "ECU name");
+  // Codes as captured
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0444)), "P0444 confirmed");
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0444)), "P0444 pending");
+  auto perm = codes(t, 0x0A, 0x7E8);
+  CHECK(perm.size() == 4, "4 permanent ECM, got %zu", perm.size());
+  CHECK(codes(t, 0x0A, 0x7E9).size() == 2, "TCM 2 permanent U codes");
+  CHECK(codes(t, 3, 0x7E9).empty(), "TCM 0 confirmed");
+  // Freeze frame
+  auto ff = t.one(0x7E0, {0x02, 0x02, 0x00}, 0x7E8);
+  CHECK(eq(ff, {0x42, 0x02, 0x00, 0x04, 0x44}), "FF DTC %s", hex(ff).c_str());
+  auto ffe = t.one(0x7E0, {0x02, 0x05, 0x00}, 0x7E8);
+  CHECK(ffe.size() == 4 && ffe[3] == 87, "FF ECT 47 C");
+  auto ffr = t.one(0x7E0, {0x02, 0x0C, 0x00}, 0x7E8);
+  CHECK(ffr.size() == 5 && ((ffr[3] << 8) | ffr[4]) == 1137 * 4, "FF rpm 1137");
+  // Mode 06
+  auto m6 = t.one(0x7E0, {0x06, 0x01}, 0x7E8);
+  CHECK(m6.size() == 1 + 12 * 9 && m6[1] == 0x01 && m6[2] == 0x83, "Mode 06 MID01 %zu", m6.size());
+  // Mode 04: codes go, permanents stay, monitors reset
+  auto ok = t.one(0x7DF, {0x04}, 0x7E8);
+  CHECK(eq(ok, {0x44}), "44");
+  CHECK(codes(t, 3, 0x7E8).empty(), "cleared");
+  CHECK(codes(t, 0x0A, 0x7E8).size() == 4, "permanent survive Mode 04");
+  CHECK(eq(t.one(0x7DF, {0x01, 0x01}, 0x7E8), {0x41, 0x01, 0x00, 0x07, 0xE5, 0xE5}), "after clear");
+  // P0444 comes back: restart -> pending (no MIL) -> restart -> confirmed
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); sim.start(t.ms); t.advance(7000);
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0444)) && codes(t, 3, 0x7E8).empty(), "pending after start 1");
+  CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) == 0, "no MIL yet");
+  sim.stall(); t.advance(100); sim.start(t.ms); t.advance(7000);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0444)), "confirmed after start 2");
+  CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) != 0, "MIL on");
+  // ECM offline -> TCM U0100, ECM silent
+  uint8_t ecmoff = 4;
+  sim.setFault(ecmoff, true); t.advance(6000);
+  CHECK(t.one(0x7DF, {0x01, 0x00}, 0x7E8).empty(), "ECM silent");
+  CHECK(hasCode(codes(t, 0x0A, 0x7E9), U(0x0100)), "TCM U0100 permanent");
+  sim.setFault(ecmoff, false);
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(100);
+  CHECK(!hasCode(codes(t, 0x0A, 0x7E9), U(0x0100)), "U0100 permanent clears on key cycle with ECM");
+}
+
+static void testImpala() {
+  Simulator sim; sim.setTx(txHook, nullptr);
+  CHECK(sim.loadProfile(1, 0), "load impala");
+  Tester t(sim); t.advance(200);
+  auto r = t.req(0x7DF, {0x01, 0x00});
+  CHECK(r.size() == 3, "3 responders, got %zu", r.size());
+  auto p1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(eq(p1, {0x41, 0x01, 0x81, 0x27, 0xE5, 0xE5}), "impala PID01 %s", hex(p1).c_str());
+  CHECK(eq(t.one(0x7E0, {1, 0x23}, 0x7E8), {0x41, 0x23, 0x01, 0x8E}), "rail 0x018E");
+  CHECK(eq(t.one(0x7E0, {1, 0x32}, 0x7E8), {0x41, 0x32, 0xFE, 0x2A}), "evap 0xFE2A");
+  CHECK(eq(t.one(0x7E0, {1, 0x0A}, 0x7E8), {0x41, 0x0A, 0x5C}), "fuel press 0x5C");
+  CHECK(eq(t.one(0x7E0, {1, 0x3C}, 0x7E8), {0x41, 0x3C, 0x13, 0x88}), "cat 0x1388");
+  CHECK(eq(t.one(0x7E0, {1, 0x07}, 0x7E8), {0x41, 0x07, 0x77}), "LTFT B1 0x77");
+  CHECK(eq(t.one(0x7E0, {1, 0x09}, 0x7E8), {0x41, 0x09, 0x73}), "LTFT B2 0x73");
+  CHECK(eq(t.one(0x7E0, {1, 0x46}, 0x7E8), {0x41, 0x46, 0x41}), "ambient 0x41");
+  CHECK(eq(t.one(0x7E0, {1, 0x2E}, 0x7E8), {0x41, 0x2E, 0x31}), "purge 0x31");
+  CHECK(eq(t.one(0x7E0, {1, 0x44}, 0x7E8), {0x41, 0x44, 0x7F, 0xDF}), "EQ 0x7FDF");
+  CHECK(eq(t.one(0x7E0, {1, 0x52}, 0x7E8), {0x41, 0x52, 0x07}), "ethanol 0x07");
+  auto o2 = t.one(0x7E0, {1, 0x15}, 0x7E8);
+  CHECK(eq(o2, {0x41, 0x15, 0x13, 0xFF}), "B1S2 0x13 FF got %s", hex(o2).c_str());
+  CHECK(eq(t.one(0x7E3, {1, 0x0A}, 0x7EB), {0x41, 0x0A, 0x5C}), "7EB fuel press");
+  // P0118 FF ECT -40
+  CHECK(eq(t.one(0x7E0, {0x02, 0x05, 0x00}, 0x7E8), {0x42, 0x05, 0x00, 0x00}), "FF ECT -40");
+  // Fault: P0118 toggle -> ECT -40 live, pending in 5 s, confirmed after another 5 s
+  t.one(0x7DF, {0x04}, 0x7E8);
+  CHECK(codes(t, 0x0A, 0x7E8).size() == 1, "P0118 permanent survives clear");
+  sim.setFault(0, true); t.advance(300);
+  CHECK(eq(t.one(0x7E0, {1, 0x05}, 0x7E8), {0x41, 0x05, 0x00}), "live ECT -40");
+  t.advance(5200);
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0118)) && codes(t, 3, 0x7E8).empty(), "P0118 pending");
+  CHECK(eq(t.one(0x7E0, {0x02, 0x05, 0x00}, 0x7E8), {0x42, 0x05, 0x00, 0x00}), "new FF ECT -40");
+  t.advance(5200);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0118)), "P0118 confirmed");
+  // Drive cycle with the fault still on: permanent stays
+  sim.setVss(60); sim.settings.driveCycleSec = 60; t.advance(65000);
+  CHECK(hasCode(codes(t, 0x0A, 0x7E8), P(0x0118)), "perm stays while fault active");
+  // Repair, clear, drive: permanent erased, monitors complete
+  sim.setFault(0, false); t.one(0x7DF, {0x04}, 0x7E8); t.advance(65000);
+  CHECK(codes(t, 0x0A, 0x7E8).empty(), "perm erased after passing drive cycle");
+  auto p1b = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(p1b.size() == 6 && p1b[5] == 0x00 && (p1b[3] & 0x70) == 0, "all monitors complete %s", hex(p1b).c_str());
+  CHECK(t.one(0x7E0, {1, 0x31}, 0x7E8)[3] > 0, "distance since clear counts");
+  // TCM fault -> P0700 in ECM
+  sim.setFault(1, true); t.advance(10500);
+  CHECK(hasCode(codes(t, 3, 0x7EA), P(0x0751)), "TCM P0751");
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0700)), "ECM P0700");
+}
+
+static void testSierra() {
+  Simulator sim; sim.setTx(txHook, nullptr);
+  CHECK(sim.loadProfile(2, 0), "load sierra");
+  Tester t(sim); t.advance(200);
+  CHECK(t.req(0x7DF, {0x01, 0x00}).size() == 3, "3 responders");
+  auto aecd = t.one(0x7E0, {1, 0x81}, 0x7E8);
+  CHECK(aecd.size() == 43, "PID 81 43 bytes (multi-frame) got %zu", aecd.size());
+  auto e81 = t.one(0x7E6, {1, 0x81}, 0x7EE);
+  CHECK(e81.size() == 43, "7EE PID 81");
+  auto tq = t.one(0x7E0, {1, 0x63}, 0x7E8);
+  CHECK(eq(tq, {0x41, 0x63, 0x04, 0xDB}), "ref torque 1243 Nm");
+  auto fl = t.one(0x7E0, {1, 0x2F}, 0x7E8);
+  CHECK(fl.size() == 3 && fl[2] == 96, "fuel 37.6 %% raw 96");
+  auto ld = t.one(0x7E0, {1, 0x04}, 0x7E8);
+  CHECK(ld.size() == 3 && ld[2] == 25, "load 9.8 %% raw 25");
+  auto p51 = t.one(0x7E0, {1, 0x51}, 0x7E8);
+  CHECK(eq(p51, {0x41, 0x51, 0x04}), "diesel");
+  auto p1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(p1.size() == 6 && (p1[3] & 0x08), "compression bit");
+  auto big = t.one(0x7E0, {1, 0x0C, 0x6D, 0x70, 0x78, 0x7F, 0x83}, 0x7E8);
+  CHECK(big.size() == 1 + 3 + 12 + 11 + 10 + 14 + 10, "6-PID diesel multi-frame %zu", big.size());
+  auto rail = t.one(0x7E0, {1, 0x6D}, 0x7E8);
+  CHECK(rail.size() == 13 && ((rail[4] << 8) | rail[5]) > 3200, "rail actual ~3253 x10 kPa");
+  // P1339 key-on logic: clear, key cycle -> pending, key cycle -> confirmed
+  t.one(0x7DF, {0x04}, 0x7E8);
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(2500);
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x1339)) && codes(t, 3, 0x7E8).empty(), "P1339 pending");
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(2500);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1339)), "P1339 confirmed");
+  // Key off: silent
+  sim.setKey(false, t.ms); t.advance(100);
+  CHECK(t.req(0x7DF, {0x01, 0x00}).empty(), "key off silent");
+}
+
+static void testGlitch() {
+  Simulator sim; sim.setTx(txHook, nullptr);
+  sim.loadProfile(1, 0);
+  Tester t(sim); t.advance(200);
+  t.one(0x7DF, {0x04}, 0x7E8);   // the Impala loads with P0118 stored; start clean
+  sim.setGlitchMode(GlitchMode::Script, t.ms);
+  CHECK(sim.glitchCount() == kGlitchFrames, "script frames %u", sim.glitchCount());
+  sim.glitchSeek(12 * 20 + 5);   // inside the ECT dropout
+  t.advance(10000);              // paused on the glitch frame for 10 s
+  CHECK(eq(t.one(0x7E0, {1, 0x05}, 0x7E8), {0x41, 0x05, 0x00}), "paused frame serves ECT -40");
+  CHECK(codes(t, 7, 0x7E8).empty(), "no pending from a paused glitch");
+  sim.setGlitchMode(GlitchMode::Random, t.ms); t.advance(60000);
+  CHECK(!hasCode(codes(t, 7, 0x7E8), P(0x0118)), "random glitches set nothing");
+  sim.setGlitchMode(GlitchMode::Off, t.ms); t.advance(200);
+  CHECK(t.one(0x7E0, {1, 0x05}, 0x7E8)[2] == 125, "live ECT back");
+}
+
+static void testSlot4() {
+  Simulator sim;
+  CHECK(!sim.loadProfile(3, 0), "empty slot refuses to load");
+}
+
+static void testIsoTpBlock() {
+  // BS = 1: tester must send a flow control after every CF.
+  Simulator sim; sim.setTx(txHook, nullptr);
+  sim.loadProfile(0, 0);
+  bus.clear();
+  CanFrame f; f.id = 0x7E0; f.dlc = 8; memset(f.data, 0x55, 8);
+  f.data[0] = 2; f.data[1] = 0x09; f.data[2] = 0x02;
+  uint64_t us = 1000;
+  sim.onFrame(f, us);
+  CHECK(bus.size() == 1 && bus[0].data[0] == 0x10 && bus[0].data[1] == 20, "FF len 20");
+  CanFrame fc; fc.id = 0x7E0; memset(fc.data, 0, 8); fc.data[0] = 0x30; fc.data[1] = 1; fc.data[2] = 5;
+  sim.onFrame(fc, us);
+  for (int i = 0; i < 20; i++) { us += 1000; sim.poll(us); }
+  CHECK(bus.size() == 2, "one CF per block, got %zu", bus.size());
+  sim.onFrame(fc, us);
+  for (int i = 0; i < 20; i++) { us += 1000; sim.poll(us); }
+  CHECK(bus.size() == 3 && bus[2].data[0] == 0x22, "second block CF 22");
+  // No flow control: session abandons after N_Bs
+  bus.clear();
+  sim.onFrame(f, us);
+  for (int i = 0; i < 1200; i++) { us += 1000; sim.poll(us); }
+  CHECK(bus.size() == 1, "no CFs without flow control");
+}
+
+int main() {
+  testEncoders();
+  testVersa();
+  testImpala();
+  testSierra();
+  testGlitch();
+  testSlot4();
+  testIsoTpBlock();
+  printf("%d checks, %d failed\n", checks, fails);
+  return fails ? 1 : 0;
+}
