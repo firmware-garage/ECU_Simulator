@@ -1,2 +1,117 @@
-# ECU_Simulator
-A stand alone unit to connect generic OBD2 scan tool to for automotive student training
+# ECU simulator (ESP32-S3) - OBD-II CAN, course 1424
+
+A scan-tool target for the bench: up to four ECUs per vehicle on ISO 15765-4
+CAN (500 kbps, 11-bit), driven from captured Autel MS906 Pro data, with fault
+injection, real DTC tiers, readiness monitors, freeze frames, a glitch demo
+and an instructor web page on the box's own Wi-Fi.
+
+## Vehicles
+
+| Slot | Vehicle | Responders | VIN in firmware |
+|---|---|---|---|
+| 1 | 2012 Nissan Versa 1.6, CVT | 7E8 ECM, 7E9 TCM | 3N1CN7AP3CL500456 |
+| 2 | 2016 Impala Limited 3.6 V6 | 7E8 ECM, 7EA TCM, 7EB fuel pump module | 2G1WA5E36G1500789 |
+| 3 | 2018 Sierra 2500HD L5P diesel | 7E8 ECM, 7EA TCM, 7EE (unidentified) | 1GT12TEY9JF500123 |
+| 4 | empty, ready for the capture | - | 1FTMF1CM1BF500234 (F-150 placeholder) |
+
+VINs keep the real WMI, VDS, year and plant so the tool decodes the right
+truck; the serial is replaced and the check digit recalculated. The real
+VINs are not in this folder. Slot 4 is listed but refuses to load until
+`enabled = true` in `lib/obdsim/src/profile_slot4.cpp`. The header of that
+file is the capture checklist.
+
+Every profile value is marked **MEASURED** (read off the car) or
+**INFERRED** (chosen, or derived by a stated rule). CALID and CVN are
+**PLACEHOLDER** on all three until Mode 09 is captured.
+
+## Layout
+
+```
+lib/obdsim/src/   portable C++17, no Arduino: profiles, model, DTCs, ISO-TP, services
+src/              firmware: TWAI, LCD, encoders, DLC pin 16, CEL, Wi-Fi + web page
+test/host/        g++ test that plays scan tool against lib/obdsim
+tools/vin_check.py  VIN obfuscation + check digit
+```
+
+## Build
+
+1. `cp include/secrets.example.h include/secrets.h`, then set the password and
+   station number. Flashed with the placeholder, the LCD warns at boot.
+2. `pio run -e s3_supermini -t upload` (or `-e s3_n16r8` for the bigger board).
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 497 checks,
+   0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
+   0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
+   N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.
+
+## Pins (SuperMini)
+
+| Function | GPIO |
+|---|---|
+| LCD SDA / SCL | 8 / 9 |
+| Profile encoder A / B / push | 6 / 7 / 10 |
+| ECT encoder A / B | 1 / 2 |
+| APP encoder A / B | 11 / 12 |
+| VSS encoder A / B | 13 / 14 |
+| Key switch / Start button (to ground) | 15 / 16 |
+| CAN TX / RX (SN65HVD230) | 4 / 5 |
+| DLC pin 16 switch | 17 |
+| CEL driver | 18 |
+
+Off the strapping pins (0, 3, 45, 46), USB (19, 20) and the flash/PSRAM bus.
+Encoders: middle pin to ground, 10k pull-ups + 10 nF on A and B (the firmware
+turns the internal pull-ups off and uses the PCNT glitch filter). If one click
+moves two steps, set `COUNTS_PER_DETENT` to 2 in `src/main.cpp`.
+
+DLC pin 16 goes through a high-side switch (P-FET with a 10k gate pull-up to
+12 V, driven by a small N-FET with a 10k gate pull-down), so the tool stays
+unpowered while the S3 boots. Feed it after the fuse and TVS. 120 ohm
+termination on the box: the simulator is the only node besides the tool.
+
+## How it behaves
+
+- **Startup:** Wi-Fi and the web page come up first, then pin 16 powers the
+  tool and the ECUs start answering, with the Versa loaded as captured.
+- **Vehicle change:** CAN stops, pin 16 drops for 5 s (adjustable), the new
+  profile loads in its captured state, pin 16 comes back. The tool reboots and
+  sees a different car, the way it does on a real swap.
+- **Key and engine:** key off = every module silent (setting). Start cranks
+  ~0.9 s then idles. KOEO shows the captured KOEO values (Versa timing raw FF,
+  MAF 0.66 g/s) and the CEL bulb-check. The pedal springs back 3 s after the
+  last change unless held.
+- **Live data:** one model drives every PID, so they stay linked: pedal ->
+  throttle -> MAP/MAF -> load -> timing; ECT decides open or closed loop;
+  front O2 switches about 1 Hz (capped at 2 Hz so a tool polling 2-5 times a
+  second doesn't alias it) and STFT moves against it. At warm idle every PID
+  equals the capture.
+- **Faults and tiers:** continuous faults use the five-second rule: first
+  failure = pending + freeze frame, second = confirmed + MIL + permanent.
+  Quick trips (setting) lets the second one come 5 s later instead of
+  needing a restart. Versa P0444 is checked 5 s after each start, Sierra P1339
+  2 s after each key-on, matching how those cars set them. A TCM fault on the
+  Impala sets P0700 in the ECM. ECM-offline makes the ECM go silent and the
+  TCM log U0100 after 5 s.
+- **Mode 04:** clears current, pending, freeze frame, MIL and counters, and
+  resets monitors. Permanent codes stay until a full drive cycle passes with
+  the fault gone (the Versa TCM's U codes clear on the next key cycle with the
+  ECM talking, as captured).
+- **Readiness:** the drive cycle runs while running, ECT >= 70 C and speed >
+  0, and pauses otherwise. Monitors finish in order across 180 s (setting).
+  Versa EVAP won't finish below 15 % fuel, and the car was captured at 3.1 %.
+- **Glitch demo:** Random distorts only what the bus reports, for 0.6-1.5 s
+  at a time, so it never sets a code. Scripted is a 30 s recording (ECT drop
+  at 12 s, RPM drop at 20 s, VSS spike at 26 s) you can pause and step 50 ms at a
+  time from the page while the tool shows the frozen value.
+
+## Not done yet
+
+- **Not run on hardware.** It compiles for the S3 (flash 78.8 %, RAM 16.8 %, no
+  warnings in this code; the only ones come from the LCD and encoder libraries) and
+  the host tests pass; the first bench session is where TWAI timing, the
+  encoder direction and the LCD address get proven.
+- **Next capture list:** Mode 09 (CALID, CVN, ECU names) on all three; Sierra
+  PID 01 bytes, Mode 07/0A and a real P1339 freeze frame; Sierra PIDs 86, 8C,
+  94 and 98 (listed on the Autel but their layouts aren't modeled); Impala KOEO
+  values; the Impala ECM's PIDs above 68; the ISO-TP padding byte for each car;
+  the PID 8B distance scaling.
+- The 7EE module on the Sierra is named "NotCaptured" until its Mode 09
+  PID 0A is read.
