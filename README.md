@@ -74,6 +74,17 @@ each anode via a 330 ohm resistor to its GPIO. Off = key off, red = KOEO,
 green = KOER (red during the ~0.9 s crank, green once running). Both off
 while a vehicle change is in progress. Red here is a run-state colour, not
 a fault. On the SuperMini, GPIO 21 and 47 are back pads, not side headers.
+At 330 ohm each LED draws about 3-4 mA, well under the S3's 40 mA per-pin
+limit, so direct GPIO drive is fine. If the green looks dim, drop its
+resistor to 220 ohm; do not go below 150 ohm.
+
+LCD: 20x4 on a PCF8574 backpack at 0x27 (0x3F if it is a PCF8574A), SDA
+GPIO 8, SCL GPIO 9. The S3 is not 5 V tolerant (3.6 V absolute maximum),
+and the backpack pulls SDA and SCL up to its own VCC. Power the backpack
+from 5 V, like the J1850 box, and run SDA and SCL through a bidirectional
+level shifter (2-channel BSS138 board): LV side 3.3 V from the DevKitC,
+HV side 5 V, common ground. Do not wire the backpack straight to GPIO 8/9
+at 5 V, and do not power it from 3.3 V instead, the contrast goes faint.
 
 CEL: yellow panel LED, not a 12 V lamp, to match the bicolor LED. GPIO 18
 -> 330 ohm -> LED anode, cathode to ground. HIGH = on, direct drive, no
