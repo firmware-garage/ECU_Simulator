@@ -28,7 +28,7 @@ Every profile value is marked **MEASURED** (read off the car) or
 
 ```
 lib/obdsim/src/   portable C++17, no Arduino: profiles, model, DTCs, ISO-TP, services
-src/              firmware: TWAI, LCD, encoders, DLC pin 16, CEL, Wi-Fi + web page
+src/              firmware: TWAI, LCD, encoders, run button + LEDs, DLC pin 16, CEL, Wi-Fi + web page
 test/host/        g++ test that plays scan tool against lib/obdsim
 tools/vin_check.py  VIN obfuscation + check digit
 ```
@@ -37,13 +37,14 @@ tools/vin_check.py  VIN obfuscation + check digit
 
 1. `cp include/secrets.example.h include/secrets.h`, then set the password and
    station number. Flashed with the placeholder, the LCD warns at boot.
-2. `pio run -e s3_supermini -t upload` (or `-e s3_n16r8` for the bigger board).
+2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
+   use `-e s3_supermini` for the SuperMini).
 3. Host tests, no hardware needed: `cd test/host && make`. Currently 497 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.
 
-## Pins (SuperMini)
+## Pins (DevKitC-1 N16R8, default)
 
 | Function | GPIO |
 |---|---|
@@ -52,15 +53,32 @@ tools/vin_check.py  VIN obfuscation + check digit
 | ECT encoder A / B | 1 / 2 |
 | APP encoder A / B | 11 / 12 |
 | VSS encoder A / B | 13 / 14 |
-| Key switch / Start button (to ground) | 15 / 16 |
+| Run button, momentary (to ground) | 15 |
+| Run LED, red / green (bicolor) | 21 / 47 |
 | CAN TX / RX (SN65HVD230) | 4 / 5 |
 | DLC pin 16 switch | 17 |
-| CEL driver | 18 |
+| CEL, yellow LED | 18 |
 
-Off the strapping pins (0, 3, 45, 46), USB (19, 20) and the flash/PSRAM bus.
+Off the strapping pins (0, 3, 45, 46), USB (19, 20) and the flash/PSRAM bus
+(26-37, plus 35-37 for octal PSRAM on the N16R8). GPIO 16 is spare.
 Encoders: middle pin to ground, 10k pull-ups + 10 nF on A and B (the firmware
 turns the internal pull-ups off and uses the PCNT glitch filter). If one click
 moves two steps, set `COUNTS_PER_DETENT` to 2 in `src/main.cpp`.
+
+Run button: one momentary, to ground, INPUT_PULLUP. It cycles
+OFF -> KOEO -> KOER -> OFF, like a push-to-start car and the ATech trainers.
+The teacher web page still has separate Key / Start / Stall controls.
+
+Run LED: 3-lead common-cathode red/green bicolor LED, cathode to ground,
+each anode via a 330 ohm resistor to its GPIO. Off = key off, red = KOEO,
+green = KOER (red during the ~0.9 s crank, green once running). Both off
+while a vehicle change is in progress. Red here is a run-state colour, not
+a fault. On the SuperMini, GPIO 21 and 47 are back pads, not side headers.
+
+CEL: yellow panel LED, not a 12 V lamp, to match the bicolor LED. GPIO 18
+-> 330 ohm -> LED anode, cathode to ground. HIGH = on, direct drive, no
+transistor. At KOEO it is on for the bulb check; while running it is on
+only when a MIL is set.
 
 DLC pin 16 goes through a high-side switch (P-FET with a 10k gate pull-up to
 12 V, driven by a small N-FET with a 10k gate pull-down), so the tool stays
@@ -71,12 +89,21 @@ termination on the box: the simulator is the only node besides the tool.
 
 - **Startup:** Wi-Fi and the web page come up first, then pin 16 powers the
   tool and the ECUs start answering, with the Versa loaded as captured.
+  The box boots to KOEO, so the run LED is red at power-up and the first
+  press of the run button starts the engine.
 - **Vehicle change:** CAN stops, pin 16 drops for 5 s (adjustable), the new
   profile loads in its captured state, pin 16 comes back. The tool reboots and
-  sees a different car, the way it does on a real swap.
-- **Key and engine:** key off = every module silent (setting). Start cranks
-  ~0.9 s then idles. KOEO shows the captured KOEO values (Versa timing raw FF,
-  MAF 0.66 g/s) and the CEL bulb-check. The pedal springs back 3 s after the
+  sees a different car, the way it does on a real swap. Pin 16 stays powered
+  at all other times, including key off.
+- **Key and engine:** one momentary run button cycles OFF -> KOEO -> KOER
+  -> OFF. Key off = every module silent (setting), the network goes quiet,
+  and the scan tool drops communication but does not assume it was
+  disconnected, since pin 16 is still powered. Start cranks ~0.9 s then
+  idles. KOEO shows the captured KOEO values (Versa timing raw FF,
+  MAF 0.66 g/s) and the CEL bulb-check. To stall the engine, press to key
+  off for a moment, then press again to key on; the scan tool usually
+  recovers after the ~1 s drop. There is no way to stall and keep the
+  computers talking. The pedal springs back 3 s after the
   last change unless held.
 - **Live data:** one model drives every PID, so they stay linked: pedal ->
   throttle -> MAP/MAF -> load -> timing; ECT decides open or closed loop;

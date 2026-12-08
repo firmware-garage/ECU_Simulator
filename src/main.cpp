@@ -3,8 +3,8 @@
 // Core 1, CAN task (priority 20): TWAI receive -> Simulator::onFrame, ISO-TP
 //   consecutive frames, model tick every 10 ms, command queue, vehicle-change
 //   state machine, status snapshot every 100 ms. It never waits on Wi-Fi.
-// Core 0, UI task (priority 5): encoders (PCNT hardware decode), key switch,
-//   start button, CEL output, 20x4 LCD.
+// Core 0, UI task (priority 5): encoders (PCNT hardware decode), run button,
+//   CEL and run-state LEDs, 20x4 LCD.
 // Core 0, Arduino loop(): DNS catch-all + web server (web.cpp).
 #include <Arduino.h>
 #include <ESP32Encoder.h>
@@ -268,15 +268,13 @@ static void codeSummary(const Status& s, char* out, size_t n) {
 }
 
 static void uiTask(void*) {
-  Debounce key{PIN_KEY}, start{PIN_START}, profBtn{PIN_PROF_BTN};
+  Debounce runBtn{PIN_RUN_BTN}, profBtn{PIN_PROF_BTN};
   bool selecting = false;
   int cursor = 0;
   uint32_t lastTurn = 0, lastLcd = 0, warnUntil = g_placeholderPassword ? millis() + 6000 : 0;
   float ect = NAN, app = 0, vss = 0;
   char msg[21] = "";
   uint32_t msgUntil = 0;
-  key.state = digitalRead(PIN_KEY) == LOW;
-  postCmd(CmdType::Key, key.state ? 1 : 0);
 
   for (;;) {
     uint32_t now = millis();
@@ -286,8 +284,17 @@ static void uiTask(void*) {
     xSemaphoreGive(g_simMux);
     if (isnan(ect)) ect = s.ectKnob;
 
-    if (key.update(now)) postCmd(CmdType::Key, key.state ? 1 : 0);
-    if (start.update(now) && start.state) postCmd(CmdType::Start);
+    // Run button: one momentary cycles OFF -> KOEO -> KOER -> OFF.
+    // OFF -> KOEO turns the key on. KOEO -> KOER cranks (~0.9 s) then
+    // runs. KOER (or cranking) -> OFF turns the key off, which is also
+    // how an engine is stalled: key off for a moment, then key on again.
+    // The scan tool usually recovers after the ~1 s drop. The teacher
+    // web page still has separate Key / Start / Stall controls.
+    if (runBtn.update(now) && runBtn.state) {
+      if (!s.keyOn) postCmd(CmdType::Key, 1);
+      else if (s.running || s.cranking) postCmd(CmdType::Key, 0);
+      else postCmd(CmdType::Start);
+    }
 
     // ECT: ambient .. 93 C (200 F), 1 C per click
     int d = detents(encEct);
@@ -320,6 +327,11 @@ static void uiTask(void*) {
     }
     if (selecting && now - lastTurn > 8000) selecting = false;
 
+    // Run-state LED: off = key off, red = KOEO (red during crank too),
+    // green = KOER. Both off while a vehicle change is in progress.
+    // CEL is a separate yellow LED, driven direct from GPIO 18.
+    digitalWrite(PIN_RUN_RED, s.keyOn && !s.running && !s.changing ? HIGH : LOW);
+    digitalWrite(PIN_RUN_GREEN, s.keyOn && s.running && !s.changing ? HIGH : LOW);
     digitalWrite(PIN_CEL, s.cel && !s.changing ? HIGH : LOW);
 
     if (now - lastLcd >= 200) {
@@ -367,8 +379,11 @@ void setup() {
   digitalWrite(PIN_DLC16, LOW);   // stays off until a profile is loaded
   pinMode(PIN_CEL, OUTPUT);
   digitalWrite(PIN_CEL, LOW);
-  pinMode(PIN_KEY, INPUT_PULLUP);
-  pinMode(PIN_START, INPUT_PULLUP);
+  pinMode(PIN_RUN_RED, OUTPUT);
+  digitalWrite(PIN_RUN_RED, LOW);
+  pinMode(PIN_RUN_GREEN, OUTPUT);
+  digitalWrite(PIN_RUN_GREEN, LOW);
+  pinMode(PIN_RUN_BTN, INPUT_PULLUP);
   pinMode(PIN_PROF_BTN, INPUT_PULLUP);
   Serial.begin(115200);
 
