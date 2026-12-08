@@ -217,6 +217,12 @@ static void canTask(void*) {
       while (xQueueReceive(g_cmdQ, &c, 0) == pdTRUE) handleCmd(c, now);
       if (g_change == ChangeState::PowerOff && (int32_t)(now - g_changeUntil) >= 0) {
         g_sim.loadProfile(g_pendingSlot, now);
+        // New vehicle loads key off, same as boot: the tool powers up
+        // on pin 16, the network stays quiet, and the student has to
+        // press the run button to KOEO, then again to start. A vehicle
+        // change can be started from KOEO or KOER, like pulling the DLC
+        // cable with the car still on.
+        g_sim.setKey(false, now);
         g_change = ChangeState::Idle;
         digitalWrite(PIN_DLC16, HIGH);
         twaiStart();
@@ -405,6 +411,13 @@ void setup() {
   g_sim.setTx(canTx, nullptr);
   g_sim.setAllocator(psAlloc);
   g_sim.loadProfile(0, millis());
+  // Boot to key off, not KOEO: loadProfile leaves the key on, so turn
+  // it off here, before the first status publish. The tool powers up
+  // on pin 16, the network stays quiet, and the student has to connect
+  // the tool, then press the run button to KOEO, then again to start.
+  // That is the habit this box is teaching: do not try to handshake
+  // with a car that is off.
+  g_sim.setKey(false, millis());
   publishStatus();
 
   webBegin();   // web page live before the first vehicle answers (startup step 1)

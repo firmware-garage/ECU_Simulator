@@ -88,13 +88,18 @@ termination on the box: the simulator is the only node besides the tool.
 ## How it behaves
 
 - **Startup:** Wi-Fi and the web page come up first, then pin 16 powers the
-  tool and the ECUs start answering, with the Versa loaded as captured.
-  The box boots to KOEO, so the run LED is red at power-up and the first
-  press of the run button starts the engine.
+  tool, with the Versa loaded as captured. The box boots to key off, run
+  LED off, network quiet: the tool is powered but no ECU answers until
+  the run button is pressed. That is deliberate. Students so often try
+  to handshake with a car that is off, so the habit here is connect the
+  tool, then turn the car on. First press is KOEO (red LED), second
+  press cranks and runs (green LED).
 - **Vehicle change:** CAN stops, pin 16 drops for 5 s (adjustable), the new
   profile loads in its captured state, pin 16 comes back. The tool reboots and
-  sees a different car, the way it does on a real swap. Pin 16 stays powered
-  at all other times, including key off.
+  sees a different car, the way it does on a real swap. The new vehicle
+  loads key off, same as boot. A change can be started from KOEO or KOER,
+  like a tech pulling the DLC cable with the car still on. Pin 16 stays
+  powered at all other times, including key off.
 - **Key and engine:** one momentary run button cycles OFF -> KOEO -> KOER
   -> OFF. Key off = every module silent (setting), the network goes quiet,
   and the scan tool drops communication but does not assume it was
@@ -105,6 +110,15 @@ termination on the box: the simulator is the only node besides the tool.
   recovers after the ~1 s drop. There is no way to stall and keep the
   computers talking. The pedal springs back 3 s after the
   last change unless held.
+- **Stall (teacher web page):** the Stall button stays on the instructor
+  page, separate from the run button. It kills the engine while the key
+  stays on, so the modules keep talking, RPM drops to 0, and the CEL
+  comes on. Use it when the PID display shows values outside the range
+  where normal operation is possible, excessively rich or lean for
+  instance, so students see the engine die. This is a simulated stall,
+  not a key position: in a real car there is no stall-and-keep-talking
+  position. It is manual, there is no automatic stall threshold in the
+  model yet.
 - **Live data:** one model drives every PID, so they stay linked: pedal ->
   throttle -> MAP/MAF -> load -> timing; ECT decides open or closed loop;
   front O2 switches about 1 Hz (capped at 2 Hz so a tool polling 2-5 times a
