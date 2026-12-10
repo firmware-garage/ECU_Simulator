@@ -49,12 +49,12 @@ tools/vin_check.py  VIN obfuscation + check digit
 | Function | GPIO |
 |---|---|
 | LCD SDA / SCL | 8 / 9 |
-| Profile encoder A / B / push | 6 / 7 / 10 |
-| ECT encoder A / B | 1 / 2 |
-| APP encoder A / B | 11 / 12 |
-| VSS encoder A / B | 13 / 14 |
+| Profile encoder A / B / push | 7 / 6 / 10 |
+| ECT encoder A / B | 2 / 1 |
+| APP encoder A / B | 12 / 11 |
+| VSS encoder A / B | 14 / 13 |
 | Run button, momentary (to ground) | 15 |
-| Run LED, red / green (bicolor) | 21 / 47 |
+| Run LED, red / green (individual) | 21 / 47 |
 | CAN TX / RX (SN65HVD230) | 4 / 5 |
 | DLC pin 16 switch | 17 |
 | CEL, yellow LED | 18 |
@@ -63,19 +63,23 @@ Off the strapping pins (0, 3, 45, 46), USB (19, 20) and the flash/PSRAM bus
 (26-37, plus 35-37 for octal PSRAM on the N16R8). GPIO 16 is spare.
 Encoders: middle pin to ground, 10k pull-ups + 10 nF on A and B (the firmware
 turns the internal pull-ups off and uses the PCNT glitch filter). If one click
-moves two steps, set `COUNTS_PER_DETENT` to 2 in `src/main.cpp`.
+moves two steps, set `COUNTS_PER_DETENT` to 2 in `src/main.cpp`. A and B
+were swapped in hardware on Dec 10, 2026, so the A/B numbers in the table
+above are the swapped GPIO numbers. Turning an encoder clockwise still
+increases its value, as before.
 
 Run button: one momentary, to ground, INPUT_PULLUP. It cycles
 OFF -> KOEO -> KOER -> OFF, like a push-to-start car and the ATech trainers.
 The teacher web page still has separate Key / Start / Stall controls.
 
-Run LED: 3-lead common-cathode red/green bicolor LED, cathode to ground,
-each anode via a 330 ohm resistor to its GPIO. Off = key off, red = KOEO,
-green = KOER (red during the ~0.9 s crank, green once running). Both off
-while a vehicle change is in progress. Red here is a run-state colour, not
-a fault. On the SuperMini, GPIO 21 and 47 are back pads, not side headers.
-At 330 ohm each LED draws about 3-4 mA, well under the S3's 40 mA per-pin
-limit, so direct GPIO drive is fine. If the green looks dim, drop its
+Run LED: three individual LEDs, not a bicolor. Each anode goes to 3.3 V,
+each cathode via a 330 ohm resistor to its GPIO. They are active-low:
+LOW = on, HIGH = off, the GPIO sinks the current. Off = key off, red =
+KOEO, green = KOER (red during the ~0.9 s crank, green once running).
+Both off while a vehicle change is in progress. Red here is a run-state
+colour, not a fault. On the SuperMini, GPIO 21 and 47 are back pads, not
+side headers. At 330 ohm each LED draws about 3-4 mA, well under the S3's
+sink limit, so direct GPIO drive is fine. If the green looks dim, drop its
 resistor to 220 ohm; do not go below 150 ohm.
 
 LCD: 20x4 on a PCF8574 backpack at 0x27 (0x3F if it is a PCF8574A), SDA
@@ -86,10 +90,9 @@ level shifter (2-channel BSS138 board): LV side 3.3 V from the DevKitC,
 HV side 5 V, common ground. Do not wire the backpack straight to GPIO 8/9
 at 5 V, and do not power it from 3.3 V instead, the contrast goes faint.
 
-CEL: yellow panel LED, not a 12 V lamp, to match the bicolor LED. GPIO 18
--> 330 ohm -> LED anode, cathode to ground. HIGH = on, direct drive, no
-transistor. At KOEO it is on for the bulb check; while running it is on
-only when a MIL is set.
+CEL: yellow panel LED, not a 12 V lamp. Anode to 3.3 V, cathode via 330 ohm
+to GPIO 18. LOW = on, HIGH = off, direct drive, no transistor. At KOEO it
+is on for the bulb check; while running it is on only when a MIL is set.
 
 DLC pin 16 goes through a high-side switch (P-FET with a 10k gate pull-up to
 12 V, driven by a small N-FET with a 10k gate pull-down), so the tool stays

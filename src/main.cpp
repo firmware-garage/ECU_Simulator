@@ -333,12 +333,14 @@ static void uiTask(void*) {
     }
     if (selecting && now - lastTurn > 8000) selecting = false;
 
-    // Run-state LED: off = key off, red = KOEO (red during crank too),
-    // green = KOER. Both off while a vehicle change is in progress.
-    // CEL is a separate yellow LED, driven direct from GPIO 18.
-    digitalWrite(PIN_RUN_RED, s.keyOn && !s.running && !s.changing ? HIGH : LOW);
-    digitalWrite(PIN_RUN_GREEN, s.keyOn && s.running && !s.changing ? HIGH : LOW);
-    digitalWrite(PIN_CEL, s.cel && !s.changing ? HIGH : LOW);
+    // Run-state LEDs: three individual LEDs, active-low (anode to
+    // 3.3 V, cathode via 330 ohm to the GPIO). LOW = on, HIGH = off.
+    // Off = key off, red = KOEO (red during crank too), green = KOER.
+    // Both off while a vehicle change is in progress. CEL is a
+    // separate yellow LED, also active-low, driven from GPIO 18.
+    digitalWrite(PIN_RUN_RED, s.keyOn && !s.running && !s.changing ? LOW : HIGH);
+    digitalWrite(PIN_RUN_GREEN, s.keyOn && s.running && !s.changing ? LOW : HIGH);
+    digitalWrite(PIN_CEL, s.cel && !s.changing ? LOW : HIGH);
 
     if (now - lastLcd >= 200) {
       lastLcd = now;
@@ -384,11 +386,11 @@ void setup() {
   pinMode(PIN_DLC16, OUTPUT);
   digitalWrite(PIN_DLC16, LOW);   // stays off until a profile is loaded
   pinMode(PIN_CEL, OUTPUT);
-  digitalWrite(PIN_CEL, LOW);
+  digitalWrite(PIN_CEL, HIGH);   // active-low LEDs: HIGH = off
   pinMode(PIN_RUN_RED, OUTPUT);
-  digitalWrite(PIN_RUN_RED, LOW);
+  digitalWrite(PIN_RUN_RED, HIGH);
   pinMode(PIN_RUN_GREEN, OUTPUT);
-  digitalWrite(PIN_RUN_GREEN, LOW);
+  digitalWrite(PIN_RUN_GREEN, HIGH);
   pinMode(PIN_RUN_BTN, INPUT_PULLUP);
   pinMode(PIN_PROF_BTN, INPUT_PULLUP);
   Serial.begin(115200);
