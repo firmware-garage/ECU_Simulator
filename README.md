@@ -44,6 +44,18 @@ tools/vin_check.py  VIN obfuscation + check digit
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.
 
+Firmware update over Wi-Fi (OTA): after the first USB flash of a build that
+includes OTA, later builds can go on without a cable. Build without uploading
+(`pio run`), join the box's Wi-Fi network, open `http://192.168.4.1/update`,
+choose `.pio/build/s3_n16r8/firmware.bin` (the file for this board and env,
+not the `.elf`, bootloader or partitions file), and press Update. The box
+turns the key off, writes the new firmware, and restarts to key off. Do not
+turn it off while it is updating. A failed update leaves the old firmware
+running; flash by USB to recover. The update page is deliberately not linked
+from the instructor page, and anyone who can join the access point can flash
+the box, so keep the AP password to the instructor. Any change to the
+partition scheme still needs a USB flash.
+
 ## Pins (DevKitC-1 N16R8, default)
 
 | Function | GPIO |

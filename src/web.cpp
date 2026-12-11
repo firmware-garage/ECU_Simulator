@@ -6,8 +6,16 @@
 // HTML + JS embedded below, no internet needed. The page polls /api/status
 // twice a second and posts commands to /api/cmd. Nothing here touches the
 // Simulator directly except the glitch-frame read under g_simMux.
+//
+// Firmware update: GET http://192.168.4.1/update shows a choose-file form,
+// POST to the same address uploads a firmware.bin and restarts the box.
+// It is deliberately not linked from the instructor page. Anyone who can
+// join the access point can flash the box, so keep the AP password to
+// the instructor. The first flash with this code, and any flash that
+// changes the partition scheme, must still be done by USB.
 #include <Arduino.h>
 #include <DNSServer.h>
+#include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
 
@@ -157,6 +165,79 @@ static void handleCmd() {
   server.send(400, "text/plain", "unknown command");
 }
 
+// Firmware update over Wi-Fi: choose-file form at /update, then a
+// multipart POST of firmware.bin to the same address. Follows the
+// Arduino ESP32 WebUpdate example: Update.begin(UPDATE_SIZE_UNKNOWN),
+// write each chunk as it arrives, Update.end(true) at the end, restart
+// only if there was no error. A failed update leaves the old firmware
+// running. Upload only a firmware.bin built for this board and env
+// (default: .pio/build/s3_n16r8/firmware.bin), not the .elf, bootloader
+// or partitions file.
+static void handleUpdatePage() {
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/html",
+              "<!doctype html><html><head><meta charset='utf-8'>"
+              "<title>ECU simulator update</title></head><body>"
+              "<h2>Firmware update</h2>"
+              "<p>Choose the <b>firmware.bin</b> built for this board, then "
+              "press Update. The box will restart when it is done. "
+              "Do not turn it off while it is updating.</p>"
+              "<form method='POST' action='/update' "
+              "enctype='multipart/form-data'>"
+              "<input type='file' name='firmware' accept='.bin'> "
+              "<input type='submit' value='Update'>"
+              "</form>"
+              "<p><a href='/'>Back to instructor page</a></p>"
+              "</body></html>");
+}
+
+static void handleUpdateUpload() {
+  HTTPUpload& upload = server.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    Serial.printf("OTA update start: %s\n", upload.filename.c_str());
+    postCmd(CmdType::Key, 0);   // key off, network quiet, while flashing
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+      Update.printError(Serial);
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+      Update.printError(Serial);
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (Update.end(true)) {
+      Serial.printf("OTA update complete: %u bytes\n", upload.totalSize);
+    } else {
+      Update.printError(Serial);
+    }
+  }
+}
+
+static void handleUpdateDone() {
+  bool ok = !Update.hasError();
+  server.sendHeader("Connection", "close");
+  server.sendHeader("Cache-Control", "no-store");
+  if (ok) {
+    server.send(200, "text/html",
+                "<!doctype html><html><head><meta charset='utf-8'>"
+                "<title>Update complete</title></head><body>"
+                "<h2>Update complete</h2>"
+                "<p>The box is restarting. Rejoin its Wi-Fi network, "
+                "then open <a href='/'>the instructor page</a>.</p>"
+                "</body></html>");
+    delay(500);
+    ESP.restart();
+  } else {
+    server.send(500, "text/html",
+                "<!doctype html><html><head><meta charset='utf-8'>"
+                "<title>Update failed</title></head><body>"
+                "<h2>Update failed</h2>"
+                "<p>The old firmware is still running. Check that the "
+                "file was a firmware.bin built for this board, then "
+                "<a href='/update'>try again</a>, or flash by USB.</p>"
+                "</body></html>");
+  }
+}
+
 void webBegin() {
   char ssid[33];
   snprintf(ssid, sizeof ssid, "%s-%d", SIM_AP_SSID_PREFIX, SIM_STATION);
@@ -168,6 +249,8 @@ void webBegin() {
   dns.start(53, "*", WiFi.softAPIP());
 
   server.on("/", [] { server.send_P(200, "text/html", INDEX_HTML); });
+  server.on("/update", HTTP_GET, handleUpdatePage);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.on("/api/profiles", handleProfiles);
   server.on("/api/status", handleStatus);
   server.on("/api/frame", handleFrame);
