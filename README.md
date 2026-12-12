@@ -73,12 +73,16 @@ partition scheme still needs a USB flash.
 
 Off the strapping pins (0, 3, 45, 46), USB (19, 20) and the flash/PSRAM bus
 (26-37, plus 35-37 for octal PSRAM on the N16R8). GPIO 16 is spare.
-Encoders: middle pin to ground, 10k pull-ups + 10 nF on A and B (the firmware
-turns the internal pull-ups off and uses the PCNT glitch filter). If one click
-moves two steps, set `COUNTS_PER_DETENT` to 2 in `src/main.cpp`. A and B
-were swapped in hardware on Dec 10, 2026, so the A/B numbers in the table
-above are the swapped GPIO numbers. Turning an encoder clockwise still
-increases its value, as before.
+Encoders: middle pin to ground, 5.1k pull-ups to the 3.3 V rail and
+0.1 uF debounce caps to ground as built, resistor from the pin to 3.3 V,
+cap from the same pin to ground. Ten of each in total: eight for the
+encoder A and B lines, plus two for the implemented push switches
+(profile push and run push). The firmware turns the internal pull-ups
+off and uses the PCNT glitch filter. If one click moves two steps, set
+`COUNTS_PER_DETENT` to 2 in `src/main.cpp`. A and B were swapped in
+hardware on Dec 10, 2026, so the A/B numbers in the table above are the
+swapped GPIO numbers. Turning an encoder clockwise still increases its
+value, as before.
 
 Run button: one momentary, to ground, INPUT_PULLUP. It cycles
 OFF -> KOEO -> KOER -> OFF, like a push-to-start car and the ATech trainers.
@@ -102,13 +106,19 @@ level shifter (2-channel BSS138 board): LV side 3.3 V from the DevKitC,
 HV side 5 V, common ground. Do not wire the backpack straight to GPIO 8/9
 at 5 V, and do not power it from 3.3 V instead, the contrast goes faint.
 
-CEL: yellow panel LED, not a 12 V lamp. Anode to 3.3 V, cathode via 330 ohm
-to GPIO 18. LOW = on, HIGH = off, direct drive, no transistor. At KOEO it
+CEL: yellow panel LED, not a 12 V lamp. Anode to 3.3 V, cathode via 220 ohm
+to GPIO 18 as built, about 5 mA. At 330 ohm it was too dim; do not go below
+150 ohm. LOW = on, HIGH = off, direct drive, no transistor. At KOEO it
 is on for the bulb check; while running it is on only when a MIL is set.
 
-DLC pin 16 goes through a high-side switch (P-FET with a 10k gate pull-up to
-12 V, driven by a small N-FET with a 10k gate pull-down), so the tool stays
-unpowered while the S3 boots. Feed it after the fuse and TVS. 120 ohm
+DLC pin 16 goes through a high-side switch, as built: an IRF4905 P-channel
+MOSFET driven by a BC548 NPN transistor. BC548 emitter to ground, collector
+through about 1k to the IRF4905 gate, 10k pull-up from gate to 12 V so it
+stays off at boot, and GPIO 17 to the BC548 base through about 1k. Do not
+wire GPIO 17 straight to the base with no base resistor. HIGH on GPIO 17
+means pin 16 powered, matching the firmware. Feed pin 16 after the fuse
+and TVS. Confirm the pinout of the exact BC548 package in hand before
+wiring; do not assume the leg order from the part number alone. 120 ohm
 termination on the box: the simulator is the only node besides the tool.
 
 ## How it behaves

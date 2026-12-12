@@ -401,7 +401,7 @@ void setup() {
   lcd.init();
   lcd.backlight();
 
-  ESP32Encoder::useInternalWeakPullResistors = puType::none;   // external 10k + 10 nF
+  ESP32Encoder::useInternalWeakPullResistors = puType::none;   // external 5.1k + 0.1 uF
   encProf.attachFullQuad(PIN_PROF_A, PIN_PROF_B);
   encEct.attachFullQuad(PIN_ECT_A, PIN_ECT_B);
   encApp.attachFullQuad(PIN_APP_A, PIN_APP_B);

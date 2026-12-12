@@ -10,8 +10,9 @@
 // -> OFF, like a push-to-start car and the ATech trainers. Three
 // individual LEDs show the state: red = KOEO, green = KOER, both off =
 // key off (red during the ~0.9 s crank, green once running). All three
-// are active-low: anode to 3.3 V, cathode via a 330 ohm resistor to the
-// GPIO, LOW = on, HIGH = off. The GPIO sinks about 3-4 mA per LED.
+// are active-low: anode to 3.3 V, cathode via a resistor to the GPIO
+// (330 ohm red and green, 220 ohm yellow as built), LOW = on, HIGH =
+// off. The GPIO sinks about 3-5 mA per LED.
 // GPIO 21 and 47 are on the DevKitC outer headers; on the SuperMini
 // they are back pads, not the side headers. GPIO 16 (the old start
 // button) is now spare.
@@ -22,7 +23,10 @@ constexpr uint8_t PIN_SDA = 8;           // 20x4 LCD (PCF8574 backpack)
 constexpr uint8_t PIN_SCL = 9;
 
 // Encoders: A, B to GPIO, C (middle) to ground; push switch to GPIO + ground.
-// 10k external pull-ups + 10 nF to ground on A and B (see README).
+// As built: 5.1k external pull-ups to the 3.3 V rail and 0.1 uF debounce
+// caps to ground, resistor from the pin to 3.3 V, cap from the same pin
+// to ground. Ten of each in total: eight for the encoder A and B lines,
+// plus two for the implemented push switches (profile push, run push).
 // A and B are swapped in hardware (Dec 10, 2026): the encoder's A wire
 // goes to the GPIO listed as B below, and vice versa. The pin numbers
 // below are the swapped GPIO numbers, so turning an encoder clockwise
@@ -44,14 +48,20 @@ constexpr uint8_t PIN_RUN_GREEN = 47;
 constexpr uint8_t PIN_CAN_TX = 4;   // SN65HVD230 D
 constexpr uint8_t PIN_CAN_RX = 5;   // SN65HVD230 R
 
-// DLC pin 16 high-side switch: GPIO -> N-FET gate (10k pull-down on the gate)
-// -> pulls the P-FET gate low (10k pull-up to 12 V). HIGH = pin 16 powered.
-// Both pulls hold it OFF while the S3 boots.
+// DLC pin 16 high-side switch, as built: IRF4905 P-channel MOSFET
+// driven by a BC548 NPN transistor. BC548 emitter to ground, collector
+// through about 1k to the IRF4905 gate, 10k pull-up from gate to 12 V
+// so it stays off at boot, GPIO 17 to the BC548 base through about 1k.
+// Do not wire GPIO 17 straight to the base with no base resistor.
+// HIGH = pin 16 powered, matching the firmware. Feed pin 16 after the
+// fuse and TVS. Confirm the pinout of the exact BC548 package in hand
+// before wiring; do not assume the leg order from the part number alone.
 constexpr uint8_t PIN_DLC16 = 17;
 
 // CEL: yellow panel LED, not a 12 V lamp. Anode to 3.3 V, cathode via
-// a 330 ohm resistor to GPIO 18. LOW = on, HIGH = off. Direct drive,
-// no transistor. The GPIO sinks about 3-4 mA when on.
+// a 220 ohm resistor to GPIO 18 as built (330 ohm was too dim; do not
+// go below 150 ohm). LOW = on, HIGH = off. Direct drive, no transistor.
+// The GPIO sinks about 5 mA when on.
 constexpr uint8_t PIN_CEL = 18;
 
 constexpr uint8_t LCD_ADDR = 0x27;  // try 0x3F if the screen stays blank
