@@ -1,4 +1,4 @@
-# ECU simulator (ESP32-S3) - OBD-II CAN, course 1424
+# Automotive Engine Control Module Simulator - for generic EOBD-II CAN, for course ATT 1424
 
 A scan-tool target for the bench: up to four ECUs per vehicle on ISO 15765-4
 CAN (500 kbps, 11-bit), driven from captured Autel MS906 Pro data, with fault
@@ -121,7 +121,8 @@ at 5 V, and do not power it from 3.3 V instead, the contrast goes faint.
 CEL: yellow panel LED, not a 12 V lamp. Anode to 3.3 V, cathode via 220 ohm
 to GPIO 18 as built, about 5 mA. At 330 ohm it was too dim; do not go below
 150 ohm. LOW = on, HIGH = off, direct drive, no transistor. At KOEO it
-is on for the bulb check; while running it is on only when a MIL is set.
+is on for the bulb check; while running it is on for current codes, not 
+pending or permenant.
 
 DLC pin 16 goes through a high-side switch, as built: an IRF4905 P-channel
 MOSFET driven by a BC548 NPN transistor. BC548 emitter to ground, collector
