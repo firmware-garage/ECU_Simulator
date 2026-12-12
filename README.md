@@ -56,6 +56,18 @@ from the instructor page, and anyone who can join the access point can flash
 the box, so keep the AP password to the instructor. Any change to the
 partition scheme still needs a USB flash.
 
+Phones staying connected: the box has no internet, and Android in
+particular will ditch a no-internet network and switch back to mobile
+data or a known Wi-Fi network. The firmware answers the known internet
+probe paths (`/generate_204`, `/hotspot-detect.html`, `/connecttest.txt`
+and the like) with the exact success reply each system expects, so the
+phone stays on the box. The trade-off is the phone thinks it has
+internet through the box, so other apps will stall while it is
+connected. If a phone still leaves, tap Stay connected when it warns
+about no internet, and turn off Switch to mobile data automatically /
+Adaptive connectivity / Intelligent Wi-Fi switch-to-better-network
+options on that phone.
+
 ## Pins (DevKitC-1 N16R8, default)
 
 | Function | GPIO |

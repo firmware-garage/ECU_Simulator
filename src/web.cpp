@@ -13,6 +13,15 @@
 // join the access point can flash the box, so keep the AP password to
 // the instructor. The first flash with this code, and any flash that
 // changes the partition scheme, must still be done by USB.
+//
+// Stay-connected probe replies: phones probe for internet when they join
+// a Wi-Fi network, and Android in particular will ditch a network with
+// no internet and switch back to mobile data or a known network. The
+// box has no internet, so the known probe paths below answer with the
+// exact success reply each system expects. The phone then stays on the
+// box. The trade-off is the phone thinks it has internet through the
+// box, so other apps will stall while it is connected. That is the
+// right trade for an instructor phone during a lesson.
 #include <Arduino.h>
 #include <DNSServer.h>
 #include <Update.h>
@@ -238,6 +247,44 @@ static void handleUpdateDone() {
   }
 }
 
+// Stay-connected probe replies. Each system probes a known path when it
+// joins Wi-Fi and expects an exact success reply; anything else marks
+// the network as no-internet or captive-portal, and Android will then
+// switch away from it. The DNS catch-all already resolves the probe
+// hostnames to this box, so matching the path is enough.
+static void handleProbe204() {   // Android / Chrome: /generate_204, /gen_204
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.send(204, "text/plain", "");
+}
+
+static void handleAppleProbe() {   // iOS / macOS captive portal check
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.send(200, "text/html",
+              "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>");
+}
+
+static void handleWindowsConnectTest() {   // Windows NCSI
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.send(200, "text/plain", "Microsoft Connect Test");
+}
+
+static void handleWindowsNcsi() {   // older Windows NCSI
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.send(200, "text/plain", "Microsoft NCSI");
+}
+
+static void handleSuccessTxt() {   // Firefox / generic success check
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.send(200, "text/plain", "success\n");
+}
+
+static void handleFirefoxCanonical() {   // Firefox captive portal check
+  server.sendHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  server.send(200, "text/html",
+              "<meta http-equiv=\"refresh\" "
+              "content=\"0;url=https://support.mozilla.org/kb/captive-portal\"/>");
+}
+
 void webBegin() {
   char ssid[33];
   snprintf(ssid, sizeof ssid, "%s-%d", SIM_AP_SSID_PREFIX, SIM_STATION);
@@ -251,11 +298,20 @@ void webBegin() {
   server.on("/", [] { server.send_P(200, "text/html", INDEX_HTML); });
   server.on("/update", HTTP_GET, handleUpdatePage);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+  // Stay-connected probe replies, see handleProbe204 above.
+  server.on("/generate_204", HTTP_GET, handleProbe204);
+  server.on("/gen_204", HTTP_GET, handleProbe204);
+  server.on("/hotspot-detect.html", HTTP_GET, handleAppleProbe);
+  server.on("/library/test/success.html", HTTP_GET, handleAppleProbe);
+  server.on("/connecttest.txt", HTTP_GET, handleWindowsConnectTest);
+  server.on("/ncsi.txt", HTTP_GET, handleWindowsNcsi);
+  server.on("/success.txt", HTTP_GET, handleSuccessTxt);
+  server.on("/canonical.html", HTTP_GET, handleFirefoxCanonical);
   server.on("/api/profiles", handleProfiles);
   server.on("/api/status", handleStatus);
   server.on("/api/frame", handleFrame);
   server.on("/api/cmd", HTTP_POST, handleCmd);
-  server.onNotFound([] {   // captive-portal probes land on the page
+  server.onNotFound([] {   // anything else lands on the instructor page
     server.sendHeader("Location", "http://192.168.4.1/", true);
     server.send(302, "text/plain", "");
   });
