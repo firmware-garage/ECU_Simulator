@@ -232,7 +232,7 @@ static void handleUpdatePage() {
 static void handleUpdateUpload() {
   HTTPUpload& upload = server.upload();
   if (upload.status == UPLOAD_FILE_START) {
-    Serial.printf("OTA update start: %s\n", upload.filename.c_str());
+    diagLogf("OTA update start: %s\n", upload.filename.c_str());
     postCmd(CmdType::Key, 0);   // key off, network quiet, while flashing
     if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
       Update.printError(Serial);
@@ -243,7 +243,7 @@ static void handleUpdateUpload() {
     }
   } else if (upload.status == UPLOAD_FILE_END) {
     if (Update.end(true)) {
-      Serial.printf("OTA update complete: %u bytes\n", upload.totalSize);
+      diagLogf("OTA update complete: %u bytes\n", upload.totalSize);
     } else {
       Update.printError(Serial);
     }
@@ -345,7 +345,7 @@ void webBegin() {
     server.send(302, "text/plain", "");
   });
   server.begin();
-  Serial.printf("AP %s  http://%s/\n", ssid, WiFi.softAPIP().toString().c_str());
+  diagLogf("AP %s  http://%s/\n", ssid, WiFi.softAPIP().toString().c_str());
 }
 
 void webLoop() {

@@ -113,3 +113,12 @@ inline void postCmd(CmdType t, int32_t a = 0, int32_t b = 0, float f = 0) {
 
 void webBegin();
 void webLoop();
+
+// Diagnostic log to both serial ports. With ARDUINO_USB_CDC_ON_BOOT=1,
+// Serial is the native USB CDC port and Serial0 is UART0 through the
+// USB-to-UART bridge (CH343 on the DevKitC-1). Greg's Dec 14, 2026
+// serial capture was on the bridge port, COM5, and showed only ESP
+// error logs, none of the [CAN] Serial lines, because those went to
+// the other USB connector. Logging to both means whichever cable is
+// plugged in shows the diagnostics.
+void diagLogf(const char* fmt, ...);

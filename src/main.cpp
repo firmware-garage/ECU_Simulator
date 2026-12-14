@@ -34,6 +34,18 @@ bool g_placeholderPassword = false;
 static LiquidCrystal_I2C lcd(LCD_ADDR, 20, 4);
 static ESP32Encoder encProf, encEct, encApp, encVss;
 
+void diagLogf(const char* fmt, ...) {
+  char buf[256];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof buf, fmt, ap);
+  va_end(ap);
+  Serial.print(buf);
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial0.print(buf);   // UART0 via the bridge port, e.g. COM5 CH343
+#endif
+}
+
 // Most EC11s: 20 detents, 20 pulses/rev -> 4 quadrature counts per click.
 // Spin one click at a time and watch Serial; set 2 if every click moves two.
 constexpr int COUNTS_PER_DETENT = 4;
@@ -80,7 +92,7 @@ static bool twaiStart() {
   if (err != ESP_OK) {
     g_twaiStartErr = (int32_t)err;
     g_twaiRunning = false;
-    Serial.printf("[CAN] twaiStart attempt %lu: driver_install failed %d (%s), TX GPIO %u RX GPIO %u\n",
+    diagLogf("[CAN] twaiStart attempt %lu: driver_install failed %d (%s), TX GPIO %u RX GPIO %u\n",
                   (unsigned long)g_twaiAttempts, (int)err, esp_err_to_name(err), (unsigned)PIN_CAN_TX, (unsigned)PIN_CAN_RX);
     return false;
   }
@@ -88,7 +100,7 @@ static bool twaiStart() {
   if (err != ESP_OK) {
     g_twaiStartErr = (int32_t)err;
     g_twaiRunning = false;
-    Serial.printf("[CAN] twaiStart attempt %lu: twai_start failed %d (%s)\n",
+    diagLogf("[CAN] twaiStart attempt %lu: twai_start failed %d (%s)\n",
                   (unsigned long)g_twaiAttempts, (int)err, esp_err_to_name(err));
     twai_driver_uninstall();
     return false;
@@ -97,13 +109,13 @@ static bool twaiStart() {
   if (alertErr != ESP_OK) {
     // Not fatal: frames still flow, but bus-off recovery alerts will not
     // arrive. Record it so the instructor page shows something is off.
-    Serial.printf("[CAN] twaiStart attempt %lu: reconfigure_alerts failed %d (%s), continuing without alerts\n",
+    diagLogf("[CAN] twaiStart attempt %lu: reconfigure_alerts failed %d (%s), continuing without alerts\n",
                   (unsigned long)g_twaiAttempts, (int)alertErr, esp_err_to_name(alertErr));
   }
   g_twaiStartErr = (int32_t)alertErr;
   g_twaiRunning = true;
   g_busOff = false;
-  Serial.printf("[CAN] twaiStart attempt %lu: running, 500 kbps normal mode, TX GPIO %u RX GPIO %u\n",
+  diagLogf("[CAN] twaiStart attempt %lu: running, 500 kbps normal mode, TX GPIO %u RX GPIO %u\n",
                 (unsigned long)g_twaiAttempts, (unsigned)PIN_CAN_TX, (unsigned)PIN_CAN_RX);
   return true;
 }
@@ -115,7 +127,7 @@ static void twaiStop() {
   twai_stop();
   twai_driver_uninstall();
   g_twaiRunning = false;
-  Serial.println("[CAN] TWAI stopped and uninstalled");
+  diagLogf("[CAN] TWAI stopped and uninstalled\n");
 }
 
 static uint32_t g_lastTxId = 0;
@@ -148,7 +160,7 @@ static bool canTx(const CanFrame& f, void*) {
   g_lastTxOk = ok;
   memcpy(g_lastTxData, f.data, sizeof g_lastTxData);
   if (g_txAttempts <= 50 || idChanged || !ok || g_txAttempts % 100 == 0) {
-    Serial.printf("[CAN] tx %lu id %03lX dlc %u data %02X %02X %02X %02X %02X %02X %02X %02X %s\n",
+    diagLogf("[CAN] tx %lu id %03lX dlc %u data %02X %02X %02X %02X %02X %02X %02X %02X %s\n",
                   (unsigned long)g_txAttempts, (unsigned long)f.id, (unsigned)f.dlc,
                   f.data[0], f.data[1], f.data[2], f.data[3],
                   f.data[4], f.data[5], f.data[6], f.data[7],
@@ -302,7 +314,7 @@ static void canTask(void*) {
       memset(g_lastRxData, 0, sizeof g_lastRxData);
       memcpy(g_lastRxData, m.data, min<uint8_t>(8, m.data_length_code));
       if (g_rxAll <= 20 || idChanged) {
-        Serial.printf("[CAN] rxAll %lu id %s%lX dlc %u data %02X %02X %02X %02X %02X %02X %02X %02X\n",
+        diagLogf("[CAN] rxAll %lu id %s%lX dlc %u data %02X %02X %02X %02X %02X %02X %02X %02X\n",
                       (unsigned long)g_rxAll, m.extd ? "ext " : "", (unsigned long)m.identifier,
                       (unsigned)m.data_length_code, m.data[0], m.data[1], m.data[2], m.data[3],
                       m.data[4], m.data[5], m.data[6], m.data[7]);
@@ -327,13 +339,13 @@ static void canTask(void*) {
         if (alerts & TWAI_ALERT_BUS_ERROR) g_busErrors++;
         if (alerts & TWAI_ALERT_BUS_OFF) {
           g_busOff = true;
-          Serial.println("[CAN] BUS OFF, initiating recovery");
+          diagLogf("[CAN] BUS OFF, initiating recovery\n");
           twai_initiate_recovery();
         }
         if (alerts & TWAI_ALERT_BUS_RECOVERED) {
           g_busOff = false;
           esp_err_t err = twai_start();
-          Serial.printf("[CAN] bus recovered, twai_start %d (%s)\n", (int)err, esp_err_to_name(err));
+          diagLogf("[CAN] bus recovered, twai_start %d (%s)\n", (int)err, esp_err_to_name(err));
         }
       }
     }
@@ -362,7 +374,7 @@ static void canTask(void*) {
       // error are published in the status snapshot either way.
       if (!g_twaiRunning && g_change == ChangeState::Idle && now - lastTwaiRetry >= 2000) {
         lastTwaiRetry = now;
-        Serial.println("[CAN] TWAI not running, retrying start");
+        diagLogf("[CAN] TWAI not running, retrying start\n");
         twaiStart();
       }
       xSemaphoreTake(g_simMux, portMAX_DELAY);   // frame buffer writes happen in tick()
@@ -532,6 +544,9 @@ void setup() {
   pinMode(PIN_RUN_BTN, INPUT_PULLUP);
   pinMode(PIN_PROF_BTN, INPUT_PULLUP);
   Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+  Serial0.begin(115200);   // UART0 bridge port, for diagLogf()
+#endif
 
   g_placeholderPassword = strcmp(SIM_AP_PASSWORD, SIM_PLACEHOLDER_PASSWORD) == 0;
 
