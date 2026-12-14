@@ -66,7 +66,14 @@ static bool twaiStart() {
   twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)PIN_CAN_TX, (gpio_num_t)PIN_CAN_RX, TWAI_MODE_NORMAL);
   g.rx_queue_len = 32;
   g.tx_queue_len = 32;
-  g.intr_flags = ESP_INTR_FLAG_LEVEL1 | ESP_INTR_FLAG_IRAM;
+  // Do not set ESP_INTR_FLAG_IRAM here. Placing the TWAI ISR in IRAM
+  // also requires CONFIG_TWAI_ISR_IN_IRAM in sdkconfig, which the
+  // Arduino / pioarduino prebuilt config does not enable. With the
+  // IRAM flag set anyway, twai_driver_install returns
+  // ESP_ERR_INVALID_ARG (258) and CAN never starts: that is exactly
+  // what the instructor page showed on Dec 14, 2026, TWAI NOT RUNNING,
+  // startErr 258, attempts climbing, with a clean signal on GPIO 5.
+  g.intr_flags = ESP_INTR_FLAG_LEVEL1;
   twai_timing_config_t t = TWAI_TIMING_CONFIG_500KBITS();
   twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();   // 0x7DF + 0x7E0-0x7E7; filtered in software
   esp_err_t err = twai_driver_install(&g, &t, &f);
