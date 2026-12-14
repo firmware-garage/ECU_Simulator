@@ -73,8 +73,23 @@ struct Status {
   bool glitchPlaying;
   uint16_t glitchIdx, glitchCount;
   obdsim::Settings settings;
-  uint32_t rx, tx, busErrors;
+  uint32_t rx, tx, busErrors;   // rx = OBD frames only (7DF / 7E0-7E7, after the ID filter)
   bool busOff;
+  // CAN diagnostics, Dec 14, 2026: the scan tool would not communicate
+  // even though a clean 0-3.3 V signal was present on the ESP RX pin,
+  // and rx/tx/errors all stayed at zero. These fields separate "TWAI
+  // never started" from "frames received but discarded by the ID
+  // filter" from "TWAI running, bus faulting", on the instructor page.
+  uint32_t rxAll;               // every frame TWAI received, before the ID filter
+  uint32_t lastRxId;            // last frame received, any ID; valid if rxAll > 0
+  uint8_t lastRxDlc;
+  bool lastRxExtd, lastRxRtr;
+  uint8_t lastRxData[8];
+  bool twaiRunning;             // driver installed and started, per firmware
+  int32_t twaiStartErr;         // esp_err_t of last twaiStart attempt; 0 = ESP_OK, -1 = not attempted yet
+  uint32_t twaiAttempts;        // twaiStart attempts since boot, including retries
+  uint8_t twaiState;            // twai_state_t: 0 stopped, 1 running, 2 bus-off, 3 recovering; 255 = unknown
+  uint32_t twaiTxErrCnt, twaiRxErrCnt, twaiBusErrCnt, twaiRxMissed, twaiTxFailed;
 };
 
 extern QueueHandle_t g_cmdQ;

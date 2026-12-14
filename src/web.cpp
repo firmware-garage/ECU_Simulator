@@ -90,7 +90,7 @@ static void handleStatus() {
   xSemaphoreTake(g_simMux, portMAX_DELAY);
   st = g_status;
   xSemaphoreGive(g_simMux);
-  char b[160];
+  char b[512];
   String s = "{";
   snprintf(b, sizeof b, "\"slot\":%u,\"changing\":%s,\"changeLeftMs\":%u,\"keyOn\":%s,\"running\":%s,\"cranking\":%s,\"cel\":%s,",
            st.slot, st.changing ? "true" : "false", st.changeLeftMs, st.keyOn ? "true" : "false",
@@ -112,8 +112,28 @@ static void handleStatus() {
            st.settings.driveCycleSec, st.settings.quickTrips ? "true" : "false",
            st.settings.keyOffSilent ? "true" : "false", st.settings.pin16OffSec, st.settings.glitchRatePerMin);
   s += b;
-  snprintf(b, sizeof b, "\"bus\":{\"rx\":%lu,\"tx\":%lu,\"errors\":%lu,\"busOff\":%s},", (unsigned long)st.rx,
-           (unsigned long)st.tx, (unsigned long)st.busErrors, st.busOff ? "true" : "false");
+  // CAN diagnostics: rx is OBD frames after the ID filter, rxAll is
+  // every frame TWAI received. twaiState 255 means the driver did not
+  // report a state, which with twaiRunning false means it never started.
+  char lastData[32] = "";
+  for (uint8_t i = 0; i < st.lastRxDlc && i < 8; i++) {
+    char hex[4];
+    snprintf(hex, sizeof hex, "%s%02X", i ? " " : "", st.lastRxData[i]);
+    strncat(lastData, hex, sizeof lastData - strlen(lastData) - 1);
+  }
+  snprintf(b, sizeof b,
+           "\"bus\":{\"rx\":%lu,\"tx\":%lu,\"errors\":%lu,\"busOff\":%s,\"rxAll\":%lu,"
+           "\"twaiRunning\":%s,\"twaiState\":%u,\"twaiStartErr\":%ld,\"twaiAttempts\":%lu,"
+           "\"txErrCnt\":%lu,\"rxErrCnt\":%lu,\"busErrCnt\":%lu,\"rxMissed\":%lu,\"txFailed\":%lu,"
+           "\"lastId\":%lu,\"lastExtd\":%s,\"lastRtr\":%s,\"lastDlc\":%u,\"lastData\":\"%s\"},",
+           (unsigned long)st.rx, (unsigned long)st.tx, (unsigned long)st.busErrors,
+           st.busOff ? "true" : "false", (unsigned long)st.rxAll,
+           st.twaiRunning ? "true" : "false", (unsigned)st.twaiState, (long)st.twaiStartErr,
+           (unsigned long)st.twaiAttempts, (unsigned long)st.twaiTxErrCnt,
+           (unsigned long)st.twaiRxErrCnt, (unsigned long)st.twaiBusErrCnt,
+           (unsigned long)st.twaiRxMissed, (unsigned long)st.twaiTxFailed,
+           (unsigned long)st.lastRxId, st.lastRxExtd ? "true" : "false",
+           st.lastRxRtr ? "true" : "false", (unsigned)st.lastRxDlc, lastData);
   s += b;
   s += "\"modules\":[";
   for (uint8_t i = 0; i < st.nModules; i++) {

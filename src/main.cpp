@@ -39,22 +39,65 @@ static ESP32Encoder encProf, encEct, encApp, encVss;
 constexpr int COUNTS_PER_DETENT = 4;
 
 // ============================================================== TWAI =======
+// CAN diagnostics (Dec 14, 2026): a scan tool would not communicate even
+// though a clean 0-3.3 V signal was present on the ESP RX pin (GPIO 5),
+// recessive high, with TX sitting at 3.3 V, and the instructor page
+// showed rx, tx, and errors all zero. That page only counted OBD frames
+// after the ID filter and never said whether TWAI was running at all,
+// so a failed TWAI start, a failed restart after a vehicle change, and
+// frames discarded by the ID filter all looked identical. The counters
+// below are published in the status snapshot and shown on the
+// instructor page; twaiStart also logs its result to Serial, and the
+// CAN task retries a failed start every 2 s while no vehicle change is
+// in progress, instead of leaving CAN dead until the next reboot.
 static bool g_twaiRunning = false;
 static uint32_t g_busErrors = 0;
 static bool g_busOff = false;
+static uint32_t g_rxAll = 0;             // every frame received, before the ID filter
+static uint32_t g_lastRxId = 0;
+static uint8_t g_lastRxDlc = 0;
+static bool g_lastRxExtd = false, g_lastRxRtr = false;
+static uint8_t g_lastRxData[8] = {};
+static int32_t g_twaiStartErr = -1;      // esp_err_t of last attempt; -1 = not attempted yet
+static uint32_t g_twaiAttempts = 0;
 
 static bool twaiStart() {
+  g_twaiAttempts++;
   twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)PIN_CAN_TX, (gpio_num_t)PIN_CAN_RX, TWAI_MODE_NORMAL);
   g.rx_queue_len = 32;
   g.tx_queue_len = 32;
   g.intr_flags = ESP_INTR_FLAG_LEVEL1 | ESP_INTR_FLAG_IRAM;
   twai_timing_config_t t = TWAI_TIMING_CONFIG_500KBITS();
   twai_filter_config_t f = TWAI_FILTER_CONFIG_ACCEPT_ALL();   // 0x7DF + 0x7E0-0x7E7; filtered in software
-  if (twai_driver_install(&g, &t, &f) != ESP_OK) return false;
-  if (twai_start() != ESP_OK) { twai_driver_uninstall(); return false; }
-  twai_reconfigure_alerts(TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED | TWAI_ALERT_BUS_ERROR, nullptr);
+  esp_err_t err = twai_driver_install(&g, &t, &f);
+  if (err != ESP_OK) {
+    g_twaiStartErr = (int32_t)err;
+    g_twaiRunning = false;
+    Serial.printf("[CAN] twaiStart attempt %lu: driver_install failed %d (%s), TX GPIO %u RX GPIO %u\n",
+                  (unsigned long)g_twaiAttempts, (int)err, esp_err_to_name(err), (unsigned)PIN_CAN_TX, (unsigned)PIN_CAN_RX);
+    return false;
+  }
+  err = twai_start();
+  if (err != ESP_OK) {
+    g_twaiStartErr = (int32_t)err;
+    g_twaiRunning = false;
+    Serial.printf("[CAN] twaiStart attempt %lu: twai_start failed %d (%s)\n",
+                  (unsigned long)g_twaiAttempts, (int)err, esp_err_to_name(err));
+    twai_driver_uninstall();
+    return false;
+  }
+  esp_err_t alertErr = twai_reconfigure_alerts(TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED | TWAI_ALERT_BUS_ERROR, nullptr);
+  if (alertErr != ESP_OK) {
+    // Not fatal: frames still flow, but bus-off recovery alerts will not
+    // arrive. Record it so the instructor page shows something is off.
+    Serial.printf("[CAN] twaiStart attempt %lu: reconfigure_alerts failed %d (%s), continuing without alerts\n",
+                  (unsigned long)g_twaiAttempts, (int)alertErr, esp_err_to_name(alertErr));
+  }
+  g_twaiStartErr = (int32_t)alertErr;
   g_twaiRunning = true;
   g_busOff = false;
+  Serial.printf("[CAN] twaiStart attempt %lu: running, 500 kbps normal mode, TX GPIO %u RX GPIO %u\n",
+                (unsigned long)g_twaiAttempts, (unsigned)PIN_CAN_TX, (unsigned)PIN_CAN_RX);
   return true;
 }
 
@@ -65,6 +108,7 @@ static void twaiStop() {
   twai_stop();
   twai_driver_uninstall();
   g_twaiRunning = false;
+  Serial.println("[CAN] TWAI stopped and uninstalled");
 }
 
 static bool canTx(const CanFrame& f, void*) {
@@ -175,17 +219,55 @@ static void publishStatus() {
   s.settings = g_sim.settings;
   s.rx = g_sim.rxCount(); s.tx = g_sim.txCount();
   s.busErrors = g_busErrors; s.busOff = g_busOff;
+  s.rxAll = g_rxAll;
+  s.lastRxId = g_lastRxId; s.lastRxDlc = g_lastRxDlc;
+  s.lastRxExtd = g_lastRxExtd; s.lastRxRtr = g_lastRxRtr;
+  memcpy(s.lastRxData, g_lastRxData, sizeof s.lastRxData);
+  s.twaiRunning = g_twaiRunning;
+  s.twaiStartErr = g_twaiStartErr;
+  s.twaiAttempts = g_twaiAttempts;
+  s.twaiState = 255;   // unknown until the driver reports a state
+  s.twaiTxErrCnt = s.twaiRxErrCnt = s.twaiBusErrCnt = s.twaiRxMissed = s.twaiTxFailed = 0;
+  if (g_twaiRunning) {
+    twai_status_info_t info;
+    if (twai_get_status_info(&info) == ESP_OK) {
+      s.twaiState = (uint8_t)info.state;
+      s.twaiTxErrCnt = info.tx_error_counter;
+      s.twaiRxErrCnt = info.rx_error_counter;
+      s.twaiBusErrCnt = info.bus_error_count;
+      s.twaiRxMissed = info.rx_missed_count;
+      s.twaiTxFailed = info.tx_failed_count;
+    }
+  }
   xSemaphoreTake(g_simMux, portMAX_DELAY);
   g_status = s;
   xSemaphoreGive(g_simMux);
 }
 
 static void canTask(void*) {
-  uint32_t lastTick = 0, lastPub = 0;
+  uint32_t lastTick = 0, lastPub = 0, lastTwaiRetry = 0;
   for (;;) {
     // 1. receive (1 ms timeout keeps ISO-TP CF pacing and the tick on time)
     twai_message_t m;
     if (g_twaiRunning && twai_receive(&m, pdMS_TO_TICKS(1)) == ESP_OK) {
+      // Diagnostics first: count and remember every frame, before the
+      // OBD ID filter below discards anything. rxAll climbing while rx
+      // stays at zero means the tool is polling with IDs this simulator
+      // does not answer, for example 29-bit functional addressing.
+      bool idChanged = (m.identifier != g_lastRxId) || ((bool)m.extd != g_lastRxExtd);
+      g_rxAll++;
+      g_lastRxId = m.identifier;
+      g_lastRxDlc = m.data_length_code;
+      g_lastRxExtd = m.extd;
+      g_lastRxRtr = m.rtr;
+      memset(g_lastRxData, 0, sizeof g_lastRxData);
+      memcpy(g_lastRxData, m.data, min<uint8_t>(8, m.data_length_code));
+      if (g_rxAll <= 20 || idChanged) {
+        Serial.printf("[CAN] rxAll %lu id %s%lX dlc %u data %02X %02X %02X %02X %02X %02X %02X %02X\n",
+                      (unsigned long)g_rxAll, m.extd ? "ext " : "", (unsigned long)m.identifier,
+                      (unsigned)m.data_length_code, m.data[0], m.data[1], m.data[2], m.data[3],
+                      m.data[4], m.data[5], m.data[6], m.data[7]);
+      }
       if (!m.extd && !m.rtr && (m.identifier == kFunctionalId || (m.identifier >= 0x7E0 && m.identifier <= 0x7E7))) {
         CanFrame f;
         f.id = m.identifier;
@@ -204,8 +286,16 @@ static void canTask(void*) {
       uint32_t alerts;
       if (twai_read_alerts(&alerts, 0) == ESP_OK) {
         if (alerts & TWAI_ALERT_BUS_ERROR) g_busErrors++;
-        if (alerts & TWAI_ALERT_BUS_OFF) { g_busOff = true; twai_initiate_recovery(); }
-        if (alerts & TWAI_ALERT_BUS_RECOVERED) { g_busOff = false; twai_start(); }
+        if (alerts & TWAI_ALERT_BUS_OFF) {
+          g_busOff = true;
+          Serial.println("[CAN] BUS OFF, initiating recovery");
+          twai_initiate_recovery();
+        }
+        if (alerts & TWAI_ALERT_BUS_RECOVERED) {
+          g_busOff = false;
+          esp_err_t err = twai_start();
+          Serial.printf("[CAN] bus recovered, twai_start %d (%s)\n", (int)err, esp_err_to_name(err));
+        }
       }
     }
 
@@ -225,6 +315,15 @@ static void canTask(void*) {
         g_sim.setKey(false, now);
         g_change = ChangeState::Idle;
         digitalWrite(PIN_DLC16, HIGH);
+        twaiStart();
+      }
+      // A failed TWAI start used to leave CAN dead until the next reboot,
+      // with nothing on the instructor page to say so. Retry every 2 s
+      // while no vehicle change is in progress; attempts and the last
+      // error are published in the status snapshot either way.
+      if (!g_twaiRunning && g_change == ChangeState::Idle && now - lastTwaiRetry >= 2000) {
+        lastTwaiRetry = now;
+        Serial.println("[CAN] TWAI not running, retrying start");
         twaiStart();
       }
       xSemaphoreTake(g_simMux, portMAX_DELAY);   // frame buffer writes happen in tick()
