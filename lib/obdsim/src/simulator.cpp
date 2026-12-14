@@ -725,30 +725,31 @@ bool Simulator::sendFrame(uint32_t id, const uint8_t* d, uint8_t n) {
 // flow control on our physical request ID: [30 BS STmin] continue,
 // [31] wait, [32] overflow/abort. Then consecutive frames [2n d...] with n
 // counting 1..F,0..., at least STmin apart, BS frames per block (0 = all).
+//
+// The first frame is delayed, staggered by module: 10 ms for the first
+// module, 20 ms for the second, 30 ms for the third, 40 ms for the
+// fourth, all inside the 50 ms P2 maximum. Added Dec 14, 2026, after
+// an Autel tool ACKed immediate (<1 ms, back-to-back) responses at the
+// CAN layer, retried the same request three times, and moved on to
+// 29-bit and 250 kbps protocol variants without ever locking onto
+// 11-bit 500 kbps. A real ECU takes several milliseconds to answer and
+// modules naturally stagger; this mimics that instead of racing the
+// tester's ISO-TP layer. poll() sends the held frame when it is due.
 void Simulator::sendResponse(uint8_t mi, const uint8_t* data, uint16_t len, uint64_t nowUs) {
-  const ModuleDef& m = p_->modules[mi];
-  if (len <= 7) {
-    uint8_t b[8];
-    b[0] = (uint8_t)len;
-    memcpy(b + 1, data, len);
-    sendFrame(m.respId, b, len + 1);
-    return;
-  }
   TxSess& t = sess_[mi];
   if (len > kMaxResp) len = kMaxResp;
   memcpy(t.buf, data, len);
   t.len = len;
-  uint8_t b[8];
-  b[0] = 0x10 | ((len >> 8) & 0x0F);
-  b[1] = len & 0xFF;
-  memcpy(b + 2, data, 6);
-  sendFrame(m.respId, b, 8);
-  t.pos = 6;
+  t.pos = 0;
   t.sn = 1;
-  t.active = true;
-  t.waitFc = true;
+  t.bs = 0;
+  t.bsCnt = 0;
   t.waits = 0;
-  t.fcDeadlineUs = nowUs + 1000000ULL;   // N_Bs
+  t.stminUs = 0;
+  t.active = true;
+  t.waitFc = false;
+  t.pendingFirst = true;
+  t.nextUs = nowUs + (uint64_t)(10 + mi * 10) * 1000ULL;
 }
 
 void Simulator::poll(uint64_t nowUs) {
@@ -761,6 +762,34 @@ void Simulator::poll(uint64_t nowUs) {
       continue;
     }
     if (nowUs < t.nextUs) continue;
+    if (t.pendingFirst) {
+      // P2 delay elapsed: send the single frame, or the first frame
+      // of a multi-frame response and then wait for flow control.
+      bool ok;
+      if (t.len <= 7) {
+        uint8_t b[8];
+        b[0] = (uint8_t)t.len;
+        memcpy(b + 1, t.buf, t.len);
+        ok = sendFrame(p_->modules[i].respId, b, (uint8_t)(t.len + 1));
+        if (ok) { t.active = false; t.pendingFirst = false; }
+      } else {
+        uint8_t b[8];
+        b[0] = 0x10 | ((t.len >> 8) & 0x0F);
+        b[1] = t.len & 0xFF;
+        memcpy(b + 2, t.buf, 6);
+        ok = sendFrame(p_->modules[i].respId, b, 8);
+        if (ok) {
+          t.pos = 6;
+          t.sn = 1;
+          t.pendingFirst = false;
+          t.waitFc = true;
+          t.waits = 0;
+          t.fcDeadlineUs = nowUs + 1000000ULL;   // N_Bs
+        }
+      }
+      if (!ok) t.nextUs = nowUs + 500;   // TX queue full / bus off: retry shortly
+      continue;
+    }
     uint8_t b[8];
     b[0] = 0x20 | (t.sn & 0x0F);
     uint16_t n = t.len - t.pos;

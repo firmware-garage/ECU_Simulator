@@ -97,9 +97,10 @@ function draw(){const p=P[S.slot];if(document.activeElement!=$('prof'))$('prof')
  const st=S.settings;if(document.activeElement!=$('sdc'))$('sdc').value=st.driveCycleSec;$('sqt').checked=st.quickTrips;
  $('sko').checked=st.keyOffSilent;if(document.activeElement!=$('s16'))$('s16').value=st.pin16OffSec;if(document.activeElement!=$('sgr'))$('sgr').value=st.glitchRate;
  const B=S.bus,states=['STOPPED','RUNNING','BUS_OFF','RECOVERING'];
- const last=B.rxAll?`last frame ${B.lastExtd?'ext ':''}${B.lastId.toString(16).toUpperCase().padStart(B.lastExtd?8:3,'0')}${B.lastRtr?' RTR':''} dlc ${B.lastDlc} data ${B.lastData||'-'}`:'last frame none yet';
+ const last=B.rxAll?`last rx ${B.lastExtd?'ext ':''}${B.lastId.toString(16).toUpperCase().padStart(B.lastExtd?8:3,'0')}${B.lastRtr?' RTR':''} dlc ${B.lastDlc} data ${B.lastData||'-'}`:'last rx none yet';
+ const lastTx=B.tx?`last tx ${B.lastTxId.toString(16).toUpperCase().padStart(3,'0')} dlc ${B.lastTxDlc} data ${B.lastTxData||'-'} ${B.lastTxOk?'queued':'FAILED'}`:'last tx none yet';
  $('bus').innerHTML=`CAN rx ${B.rx} (OBD)  rxAll ${B.rxAll}  tx ${B.tx}  errors ${B.errors}${B.busOff?'  BUS OFF':''}<br>`+
   `TWAI ${B.twaiRunning?'running':'NOT RUNNING'}  state ${states[B.twaiState]||'unknown'}  startErr ${B.twaiStartErr}  attempts ${B.twaiAttempts}<br>`+
-  `TWAI counters txErr ${B.txErrCnt}  rxErr ${B.rxErrCnt}  busErr ${B.busErrCnt}  rxMissed ${B.rxMissed}  txFailed ${B.txFailed}<br>${last}`}
+  `TWAI counters txErr ${B.txErrCnt}  rxErr ${B.rxErrCnt}  busErr ${B.busErrCnt}  rxMissed ${B.rxMissed}  txFailed ${B.txFailed}<br>${last}<br>${lastTx}`}
 init();
 </script></body></html>)HTML";

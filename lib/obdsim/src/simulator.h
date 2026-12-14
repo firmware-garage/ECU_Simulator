@@ -145,6 +145,12 @@ class Simulator {
  private:
   struct TxSess {
     bool active = false, waitFc = false;
+    // Response delay, Dec 14, 2026: the first frame of a response is
+    // held for a staggered P2 delay (see sendResponse) instead of
+    // going out in under a millisecond, back-to-back with the other
+    // modules. pendingFirst means active is true, the response is in
+    // buf, and poll() has not sent the single/first frame yet.
+    bool pendingFirst = false;
     uint8_t buf[kMaxResp];
     uint16_t len = 0, pos = 0;
     uint8_t sn = 0, bs = 0, bsCnt = 0, waits = 0;

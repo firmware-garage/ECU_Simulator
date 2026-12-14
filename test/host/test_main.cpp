@@ -307,6 +307,10 @@ static void testIsoTpBlock() {
   f.data[0] = 2; f.data[1] = 0x09; f.data[2] = 0x02;
   uint64_t us = 1000;
   sim.onFrame(f, us);
+  // First frame is held for the staggered P2 response delay (10 ms for
+  // module 0); poll past it before expecting the FF on the bus.
+  CHECK(bus.empty(), "FF held for P2 delay, got %zu", bus.size());
+  for (int i = 0; i < 20; i++) { us += 1000; sim.poll(us); }
   CHECK(bus.size() == 1 && bus[0].data[0] == 0x10 && bus[0].data[1] == 20, "FF len 20");
   CanFrame fc; fc.id = 0x7E0; memset(fc.data, 0, 8); fc.data[0] = 0x30; fc.data[1] = 1; fc.data[2] = 5;
   sim.onFrame(fc, us);

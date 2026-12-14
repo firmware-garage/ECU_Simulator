@@ -118,13 +118,43 @@ static void twaiStop() {
   Serial.println("[CAN] TWAI stopped and uninstalled");
 }
 
+static uint32_t g_lastTxId = 0;
+static uint8_t g_lastTxDlc = 0;
+static bool g_lastTxOk = false;
+static uint8_t g_lastTxData[8] = {};
+static uint32_t g_txAttempts = 0;
+
 static bool canTx(const CanFrame& f, void*) {
-  if (!g_twaiRunning || g_busOff) return false;
-  twai_message_t m = {};
-  m.identifier = f.id;
-  m.data_length_code = f.dlc;
-  memcpy(m.data, f.data, 8);
-  return twai_transmit(&m, 0) == ESP_OK;   // never block the CAN task
+  bool ok = false;
+  esp_err_t err = ESP_ERR_INVALID_STATE;
+  if (g_twaiRunning && !g_busOff) {
+    twai_message_t m = {};
+    m.identifier = f.id;
+    m.data_length_code = f.dlc;
+    memcpy(m.data, f.data, 8);
+    err = twai_transmit(&m, 0);   // never block the CAN task
+    ok = (err == ESP_OK);
+  }
+  // TX logging, Dec 14, 2026: record and log every response frame the
+  // simulator tries to send, so the actual bytes and whether TWAI
+  // accepted them are visible on Serial and the instructor page, not
+  // just a tx count. Log the first 50, any ID change, any failure,
+  // and every 100th after that, so live-data polling does not flood
+  // the serial port.
+  bool idChanged = (f.id != g_lastTxId);
+  g_txAttempts++;
+  g_lastTxId = f.id;
+  g_lastTxDlc = f.dlc;
+  g_lastTxOk = ok;
+  memcpy(g_lastTxData, f.data, sizeof g_lastTxData);
+  if (g_txAttempts <= 50 || idChanged || !ok || g_txAttempts % 100 == 0) {
+    Serial.printf("[CAN] tx %lu id %03lX dlc %u data %02X %02X %02X %02X %02X %02X %02X %02X %s\n",
+                  (unsigned long)g_txAttempts, (unsigned long)f.id, (unsigned)f.dlc,
+                  f.data[0], f.data[1], f.data[2], f.data[3],
+                  f.data[4], f.data[5], f.data[6], f.data[7],
+                  ok ? "queued" : esp_err_to_name(err));
+  }
+  return ok;
 }
 
 static void* psAlloc(size_t n) {
@@ -233,6 +263,8 @@ static void publishStatus() {
   s.twaiRunning = g_twaiRunning;
   s.twaiStartErr = g_twaiStartErr;
   s.twaiAttempts = g_twaiAttempts;
+  s.lastTxId = g_lastTxId; s.lastTxDlc = g_lastTxDlc; s.lastTxOk = g_lastTxOk;
+  memcpy(s.lastTxData, g_lastTxData, sizeof s.lastTxData);
   s.twaiState = 255;   // unknown until the driver reports a state
   s.twaiTxErrCnt = s.twaiRxErrCnt = s.twaiBusErrCnt = s.twaiRxMissed = s.twaiTxFailed = 0;
   if (g_twaiRunning) {

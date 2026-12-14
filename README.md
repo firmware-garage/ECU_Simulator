@@ -172,13 +172,17 @@ termination on the box: the simulator is the only node besides the tool.
   (OBD frames only, 7DF / 7E0-7E7, after the ID filter), rxAll (every
   frame TWAI received, before that filter), tx, and errors, plus whether
   TWAI is running, its controller state, the last start error and attempt
-  count, TWAI error counters, and the last frame received with its ID,
-  DLC, and data. rxAll climbing while rx stays at zero means the tool is
-  polling with IDs the simulator does not answer, for example 29-bit
-  functional addressing. TWAI NOT RUNNING with a start error means the
-  CAN driver never started; the firmware logs each start attempt to
-  Serial and retries every 2 s while no vehicle change is in progress,
-  instead of leaving CAN dead until the next reboot.
+  count, TWAI error counters, and the last received and last transmitted
+  frames with ID, DLC, and data. rxAll climbing while rx stays at zero
+  means the tool is polling with IDs the simulator does not answer, for
+  example 29-bit functional addressing. TWAI NOT RUNNING with a start
+  error means the CAN driver never started; the firmware logs each start
+  attempt, received frames, and transmitted frames to Serial and retries
+  a failed start every 2 s while no vehicle change is in progress,
+  instead of leaving CAN dead until the next reboot. Responses are
+  delayed, staggered by module, 10 ms for the first module, 20 ms for
+  the second, and so on, inside the 50 ms P2 maximum, like a real ECU
+  instead of answering in under a millisecond back-to-back.
 - **Live data:** one model drives every PID, so they stay linked: pedal ->
   throttle -> MAP/MAF -> load -> timing; ECT decides open or closed loop;
   front O2 switches about 1 Hz (capped at 2 Hz so a tool polling 2-5 times a

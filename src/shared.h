@@ -90,6 +90,13 @@ struct Status {
   uint32_t twaiAttempts;        // twaiStart attempts since boot, including retries
   uint8_t twaiState;            // twai_state_t: 0 stopped, 1 running, 2 bus-off, 3 recovering; 255 = unknown
   uint32_t twaiTxErrCnt, twaiRxErrCnt, twaiBusErrCnt, twaiRxMissed, twaiTxFailed;
+  // Last transmitted frame, Dec 14, 2026: the Autel ACKed responses at
+  // the CAN layer and still would not lock onto 11-bit 500 kbps, so the
+  // actual response bytes need to be visible, not just a tx count.
+  uint32_t lastTxId;            // valid if tx > 0
+  uint8_t lastTxDlc;
+  bool lastTxOk;                // twai_transmit accepted the frame
+  uint8_t lastTxData[8];
 };
 
 extern QueueHandle_t g_cmdQ;

@@ -121,11 +121,18 @@ static void handleStatus() {
     snprintf(hex, sizeof hex, "%s%02X", i ? " " : "", st.lastRxData[i]);
     strncat(lastData, hex, sizeof lastData - strlen(lastData) - 1);
   }
+  char lastTxData[32] = "";
+  for (uint8_t i = 0; i < st.lastTxDlc && i < 8; i++) {
+    char hex[4];
+    snprintf(hex, sizeof hex, "%s%02X", i ? " " : "", st.lastTxData[i]);
+    strncat(lastTxData, hex, sizeof lastTxData - strlen(lastTxData) - 1);
+  }
   snprintf(b, sizeof b,
            "\"bus\":{\"rx\":%lu,\"tx\":%lu,\"errors\":%lu,\"busOff\":%s,\"rxAll\":%lu,"
            "\"twaiRunning\":%s,\"twaiState\":%u,\"twaiStartErr\":%ld,\"twaiAttempts\":%lu,"
            "\"txErrCnt\":%lu,\"rxErrCnt\":%lu,\"busErrCnt\":%lu,\"rxMissed\":%lu,\"txFailed\":%lu,"
-           "\"lastId\":%lu,\"lastExtd\":%s,\"lastRtr\":%s,\"lastDlc\":%u,\"lastData\":\"%s\"},",
+           "\"lastId\":%lu,\"lastExtd\":%s,\"lastRtr\":%s,\"lastDlc\":%u,\"lastData\":\"%s\","
+           "\"lastTxId\":%lu,\"lastTxDlc\":%u,\"lastTxOk\":%s,\"lastTxData\":\"%s\"},",
            (unsigned long)st.rx, (unsigned long)st.tx, (unsigned long)st.busErrors,
            st.busOff ? "true" : "false", (unsigned long)st.rxAll,
            st.twaiRunning ? "true" : "false", (unsigned)st.twaiState, (long)st.twaiStartErr,
@@ -133,7 +140,9 @@ static void handleStatus() {
            (unsigned long)st.twaiRxErrCnt, (unsigned long)st.twaiBusErrCnt,
            (unsigned long)st.twaiRxMissed, (unsigned long)st.twaiTxFailed,
            (unsigned long)st.lastRxId, st.lastRxExtd ? "true" : "false",
-           st.lastRxRtr ? "true" : "false", (unsigned)st.lastRxDlc, lastData);
+           st.lastRxRtr ? "true" : "false", (unsigned)st.lastRxDlc, lastData,
+           (unsigned long)st.lastTxId, (unsigned)st.lastTxDlc,
+           st.lastTxOk ? "true" : "false", lastTxData);
   s += b;
   s += "\"modules\":[";
   for (uint8_t i = 0; i < st.nModules; i++) {
