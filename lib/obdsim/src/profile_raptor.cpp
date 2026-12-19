@@ -121,7 +121,7 @@ const Profile kRaptor = {
     {240, 120, 850, 12, 180, 95, 0, 0},   // bookkeeping, INFERRED
     15.0f, 85.0f,            // EVAP monitor fuel window
     10.0f,                   // pedal drifts back to 10%, not zero (Greg, Dec 19)
-    false,                   // VSS does not drive rpm; APP only
+    true,                    // VSS ramps rpm up too (restored Dec 19)
 };
 
 }  // namespace obdsim

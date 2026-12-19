@@ -23,8 +23,9 @@ start at 0 APP / 0 VSS the red/green run LEDs flicker back and forth
 with rpm sagging, then it dies to solid red. Throttle above 10% keeps
 it running. The pedal drifts back to 10% when released, not zero, so
 10% is the resting state that keeps it alive; a student turns APP
-below 10% to make it stall. VSS does not drive rpm on this truck,
-only APP does. Switching the LEANBOOST fault off on the instructor
+all the way to zero to make it stall, and only at 0 APP and 0 VSS -
+rolling with VSS drawing rpm up keeps it alive at zero throttle.
+Switching the LEANBOOST fault off on the instructor
 page is the repair.
 
 Every profile value is marked **MEASURED** (read off the car) or
@@ -46,7 +47,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 576 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 580 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.

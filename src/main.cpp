@@ -530,14 +530,14 @@ static void uiTask(void*) {
         const char* mode = !s.keyOn ? "KEY OFF" : s.cranking ? "CRANK" : s.stallWarn ? "STALL?" : s.running ? "KOER" : "KOEO";
         // Fixed columns on the 20-char line, one space between each
         // number and its unit, units against the right edge:
-        //   KOER   1548 rpm  89 C
-        //   KEY OFF   0 rpm  89 C   (mode takes the slack)
+        //   KOER   1548 RPM  89 C
+        //   KEY OFF   0 RPM  89 C   (mode takes the slack)
         {
           char num[8];
           memset(b, ' ', 20); b[20] = 0;
           memcpy(b, mode, strlen(mode) < 7 ? strlen(mode) : 7);
           snprintf(num, sizeof num, "%4.0f", s.rpm);
-          memcpy(b + 7, num, 4); memcpy(b + 12, "rpm", 3);
+          memcpy(b + 7, num, 4); memcpy(b + 12, "RPM", 3);
           snprintf(num, sizeof num, "%3.0f", s.ect);
           memcpy(b + 15, num, 3); b[19] = 'C';
         }
