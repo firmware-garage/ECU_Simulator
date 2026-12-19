@@ -145,6 +145,7 @@ enum class Effect : uint8_t {
   EcmOffline,      // ECM stops answering on the bus
   ShiftSolA,       // TCM shift solenoid A: no live change in generic OBD
   KamLost,         // keep-alive memory lost: LTFT reads 0
+  LeanUnderboost,  // lean both banks + underboost: trims driven up, stalls at idle
 };
 
 enum class PermClear : uint8_t { DriveCycle, KeyCycle };
@@ -153,7 +154,7 @@ struct FaultDef {
   const char* id;          // short key for the web API, e.g. "P0118"
   const char* label;       // what the instructor sees
   uint8_t module;          // index in Profile::modules that stores the codes
-  uint16_t dtcs[2];
+  uint16_t dtcs[3];
   uint8_t nDtc;
   Trigger trigger;
   Effect effect;

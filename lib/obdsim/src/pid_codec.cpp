@@ -101,8 +101,9 @@ int encodePid(uint8_t pid, const PidCtx& c, uint8_t* o) {
     }
     case 0x21: put16(o, clampU16(rnd(s.distMilKm))); return 2;
     case 0x23: put16(o, kpa10(s.railKpa)); return 2;  // fuel rail gauge, 10 kPa/bit
-    case 0x24: {  // wide-range O2 S1: AB equiv ratio *2/65536, CD volts *8/65536
-      put16(o, clampU16(rnd(s.lambdaWb * 32768.0f)));
+    case 0x24: case 0x28: {  // wide-range O2 B1S1 / B2S1: AB equiv ratio, CD volts
+      float lam = (pid == 0x28) ? s.lambdaWb * 1.005f : s.lambdaWb;  // banks a hair apart
+      put16(o, clampU16(rnd(lam * 32768.0f)));
       put16(o + 2, clampU16(rnd(s.wbVolt * 8192.0f)));
       return 4;
     }
@@ -118,6 +119,8 @@ int encodePid(uint8_t pid, const PidCtx& c, uint8_t* o) {
     case 0x33: o[0] = clampU8(rnd(s.baroKpa)); return 1;
     case 0x3C: put16(o, temp16(s.catC[0])); return 2;  // (256A+B)/10-40 C
     case 0x3D: put16(o, temp16(s.catC[1])); return 2;  // bank 2 sensor 1 (Impala)
+    case 0x3E: put16(o, temp16(s.catC[0] - 15.0f)); return 2;  // bank 1 sensor 2, cooler downstream
+    case 0x3F: put16(o, temp16(s.catC[1] - 15.0f)); return 2;  // bank 2 sensor 2
     case 0x42: put16(o, clampU16(rnd(modVolt(c) * 1000.0f))); return 2;  // mV
     case 0x43: put16(o, clampU16(rnd(s.absLoadPct * 255.0f / 100.0f))); return 2;
     case 0x44: put16(o, clampU16(rnd(s.eqCmd * 32768.0f))); return 2;
@@ -180,6 +183,11 @@ int encodePid(uint8_t pid, const PidCtx& c, uint8_t* o) {
       put16(o + 8, kpa10(s.railBKpa));
       o[10] = 0;
       return 11;
+    case 0x6F:  // turbo compressor inlet pressure: A support, BC inlet A, DE inlet B (0.03125 kPa/bit)
+      o[0] = 0x01;
+      put16(o + 1, boost16(s.baroKpa - 2.0f));  // slight inlet depression, INFERRED
+      put16(o + 3, 0);
+      return 5;
     case 0x70:  // boost: A support, BC cmd A, DE act A, FG cmd B, HI act B, J status
       o[0] = 0x03;
       put16(o + 1, boost16(s.boostCmdKpa));

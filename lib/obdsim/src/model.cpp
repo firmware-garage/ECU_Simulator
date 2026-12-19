@@ -47,6 +47,10 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     s.tacCmdPct = c.koeoTac + (tp - c.koeoTpAbs);
     s.fuelSys1 = 0; s.fuelSys2 = 0;   // not running: no fuel system state
     s.stft[0] = s.stft[1] = 0;
+    // Learned trims are stored, not live: a lean truck shows its big
+    // LTFT numbers KOEO too, before it ever starts.
+    s.ltft[0] = in.leanFault ? 18.0f : c.ltft[0];
+    s.ltft[1] = in.leanFault ? 19.0f : c.ltft[1];
     s.lambdaWb = c.koeoLambda;
     s.wbVolt = 2.2376f + 1.63f * (c.koeoLambda - 0.999f);
     for (int i = 0; i < 4; i++) { s.o2v[i] = c.koeoO2[i]; s.o2trimUsed[i] = false; }
@@ -64,6 +68,9 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     float target;
     if (in.vss > 2) target = 1100.0f + in.vss * 14.0f + a * 1800.0f;  // in gear, INFERRED
     else target = c.idleRpm + coldAdd + a * (c.maxNoLoadRpm - c.idleRpm);
+    // Impending idle stall: rpm sags and hunts below idle, the way a
+    // lean engine rolls before it dies. The LEDs flicker with it.
+    if (in.stallWarn) target = c.idleRpm * (0.74f + 0.16f * sinf(m.phase * 2.0f));
     target = clampf(target, c.idleRpm * 0.9f, 6200);
     m.rpmF = (m.rpmF < 300) ? target : lag(m.rpmF, target, 0.35f, dt);
     s.rpm = m.rpmF;
@@ -75,6 +82,17 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     s.tacCmdPct = s.tpAbsPct - (c.idleTpAbs - c.idleTac);
     // MAP rises toward baro as the blade opens (manifold fills).
     s.mapKpa = c.idleMap + (c.baro - 3.0f - c.idleMap) * powf(a, 0.6f) + (in.vss > 2 ? 8.0f : 0);
+    // Boost (PID 70): a healthy turbo truck makes boost with pedal;
+    // the lean/underboost fault caps actual boost near baro while the
+    // command keeps climbing, which is the P0299 story in live data.
+    s.boostCmdKpa = c.baro + 130.0f * a;
+    s.boostActKpa = in.leanFault ? c.baro + 18.0f * a : s.boostCmdKpa - 4.0f * a;
+    if (in.leanFault) {
+      float cap = c.baro + 15.0f * a;
+      if (s.mapKpa > cap) s.mapKpa = cap;
+    } else if (a > 0.25f) {
+      s.mapKpa += (s.boostActKpa - c.baro) * 0.8f;  // manifold fills past baro under boost
+    }
     // MAF ~ rpm x manifold density (speed-density, the same physics the ECM uses).
     float maf = c.idleMaf * rr * (s.mapKpa / c.idleMap);
     s.mafGs = in.mafIatFault ? 0 : maf;
@@ -105,11 +123,22 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     float sw = tanhf(3.0f * sinf(m.phase));
     float sw2 = tanhf(3.0f * sinf(m.phase + 1.3f));
     if (cl) {
-      s.o2v[0] = 0.45f + 0.38f * sw;
-      s.o2v[2] = 0.45f + 0.38f * sw2;
-      s.stft[0] = c.stft[0] - 2.3f * sw;
-      s.stft[1] = c.stft[1] - 2.3f * sw2;
-      s.lambdaWb = 1.0f + 0.006f * sinf(m.phase);
+      if (in.leanFault) {
+        // Lean both banks: front O2s biased low, wideband lambda
+        // ~1.13, and both trims driven up hard trying to correct it.
+        // STFT on top of an already-maxed LTFT is the tell.
+        s.o2v[0] = 0.20f + 0.11f * sw;
+        s.o2v[2] = 0.18f + 0.11f * sw2;
+        s.stft[0] = 12.0f - 2.3f * sw;
+        s.stft[1] = 13.0f - 2.3f * sw2;
+        s.lambdaWb = 1.13f + 0.01f * sinf(m.phase);
+      } else {
+        s.o2v[0] = 0.45f + 0.38f * sw;
+        s.o2v[2] = 0.45f + 0.38f * sw2;
+        s.stft[0] = c.stft[0] - 2.3f * sw;
+        s.stft[1] = c.stft[1] - 2.3f * sw2;
+        s.lambdaWb = 1.0f + 0.006f * sinf(m.phase);
+      }
       s.eqCmd = c.eqCmd;
     } else {
       float v = (fs == 4) ? 0.86f : 0.45f;        // OL: rich at WOT, bias voltage when cold
@@ -126,8 +155,8 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
       s.o2trim[0] = c.frontTrimPct[0]; s.o2trim[2] = c.frontTrimPct[1];
     }
     s.wbVolt = 2.2376f + 1.63f * (s.lambdaWb - 0.999f);
-    s.ltft[0] = in.kamLost ? 0 : c.ltft[0];
-    s.ltft[1] = in.kamLost ? 0 : c.ltft[1];
+    s.ltft[0] = in.kamLost ? 0 : (in.leanFault ? 18.0f : c.ltft[0]);
+    s.ltft[1] = in.kamLost ? 0 : (in.leanFault ? 19.0f : c.ltft[1]);
 
     // EVAP purge only runs warm and in closed loop.
     s.purgePct = (cl && !in.purgeFault) ? c.purgeWarmPct * (1.0f + 0.5f * a) : 0;

@@ -93,6 +93,7 @@ void Simulator::resetRuntime() {
   for (auto& t : sess_) t.active = false;
   m_ = ModelCtx();
   dcSec_ = permSec_ = runAccum_ = commLossSec_ = 0;
+  idleStallSec_ = 0; stallWarn_ = false;
   startSec_ = keyOnSec_ = 0;
   warmCounted_ = false;
   gcount_ = ghead_ = gidx_ = 0;
@@ -188,6 +189,7 @@ bool Simulator::loadProfile(uint8_t slot, uint32_t nowMs) {
   in.mafIatFault = effectActive(Effect::MafIatUnplugged);
   in.purgeFault = effectActive(Effect::PurgeOpen);
   in.kamLost = effectActive(Effect::KamLost);
+  in.leanFault = effectActive(Effect::LeanUnderboost);
   // run the model a few seconds so filtered values settle on the idle capture
   for (int i = 0; i < 300; i++) stepModel(s_, m_, *p, in, 0.05f);
   if (s_.running && !c.catFixed) s_.catC[0] = s_.catC[1] = c.catIdleC;   // a warm car's cat is already hot
@@ -264,6 +266,7 @@ void Simulator::setKey(bool on, uint32_t) {
   } else {
     s_.running = false;
     m_.crankLeft = 0;
+    stallWarn_ = false; idleStallSec_ = 0;
     for (auto& t : sess_) t.active = false;
   }
 }
@@ -274,7 +277,7 @@ void Simulator::start(uint32_t) {
   m_.crankLeft = 0.9f;   // crank ~0.9 s then catch (INFERRED)
 }
 
-void Simulator::stall() { s_.running = false; m_.crankLeft = 0; }
+void Simulator::stall() { s_.running = false; m_.crankLeft = 0; stallWarn_ = false; idleStallSec_ = 0; }
 
 void Simulator::setApp(float pct, uint32_t nowMs, bool hold) {
   appKnob_ = clampf(pct, 0, 100);
@@ -513,6 +516,21 @@ void Simulator::tick(uint32_t nowMs) {
     }
   }
 
+  // Lean/underboost idle stall (Raptor, Dec 19, 2026): at 0 APP and
+  // 0 VSS the engine dies. About 2 s after start (or after returning
+  // to a stall-prone idle) the impending stall shows as red/green
+  // run LEDs flickering back and forth and rpm sagging; 2 s of that
+  // and it stalls to red, rpm 0, key still on. Throttle above 10%
+  // (or rolling, VSS > 0) cancels the warning and it keeps running,
+  // trims still poor. Restarting is a normal start press.
+  {
+    bool stallCond = effectActive(Effect::LeanUnderboost) && s_.running &&
+                     appKnob_ <= 10.0f && vssKnob_ <= 0.0f;
+    if (stallCond) idleStallSec_ += dt; else idleStallSec_ = 0;
+    stallWarn_ = stallCond && idleStallSec_ >= 2.0f;
+    if (stallCond && idleStallSec_ >= 4.0f) stall();
+  }
+
   ModelIn in{};
   in.keyOn = s_.keyOn;
   in.running = s_.running;
@@ -526,6 +544,8 @@ void Simulator::tick(uint32_t nowMs) {
   in.mafIatFault = effectActive(Effect::MafIatUnplugged);
   in.purgeFault = effectActive(Effect::PurgeOpen);
   in.kamLost = effectActive(Effect::KamLost);
+  in.leanFault = effectActive(Effect::LeanUnderboost);
+  in.stallWarn = stallWarn_;
   in.keyOnSec = keyOnSec_;
   in.runSec = startSec_;
   stepModel(s_, m_, *p_, in, dt);

@@ -61,6 +61,7 @@ struct Status {
   bool changing;           // vehicle change in progress (pin 16 off)
   uint16_t changeLeftMs;
   bool keyOn, running, cranking, cel;
+  bool stallWarn;          // impending idle stall: flicker red/green run LEDs
   float app, vss, ectKnob, fuel, ambient;
   float rpm, ect, mapKpa, mafGs, o2v, stft, loadPct, moduleV, boostKpa;
   bool diesel, glowLamp;

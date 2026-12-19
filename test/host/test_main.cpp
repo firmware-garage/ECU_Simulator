@@ -293,9 +293,47 @@ static void testGlitch() {
   CHECK(t.one(0x7E0, {1, 0x05}, 0x7E8)[2] == 125, "live ECT back");
 }
 
-static void testSlot4() {
-  Simulator sim;
-  CHECK(!sim.loadProfile(3, 0), "empty slot refuses to load");
+static void testRaptor() {
+  // 2017 F-150 Raptor, no capture: underboost + lean both banks,
+  // stalls at idle (Greg, Dec 19, 2026).
+  Simulator sim; sim.setTx(txHook, nullptr);
+  CHECK(sim.loadProfile(3, 0), "load raptor");
+  Tester t(sim); t.advance(200);
+  CHECK(t.req(0x7DF, {0x01, 0x00}).size() == 2, "PCM + TCM responders");
+  auto conf = codes(t, 3, 0x7E8);
+  CHECK(hasCode(conf, P(0x0299)) && hasCode(conf, P(0x0171)) && hasCode(conf, P(0x0174)),
+        "P0299/P0171/P0174 confirmed");
+  CHECK(codes(t, 0x0A, 0x7E8).size() == 3, "3 permanent");
+  CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) != 0, "MIL on");
+  // Lean live data: LTFT +18/+19, STFT on top of it
+  auto lt1 = t.one(0x7E0, {1, 0x07}, 0x7E8), lt2 = t.one(0x7E0, {1, 0x09}, 0x7E8);
+  CHECK(lt1.size() == 3 && lt1[2] > 145, "LTFT B1 driven up, raw %d", lt1.size() == 3 ? lt1[2] : -1);
+  CHECK(lt2.size() == 3 && lt2[2] > 145, "LTFT B2 driven up, raw %d", lt2.size() == 3 ? lt2[2] : -1);
+  auto st1 = t.one(0x7E0, {1, 0x06}, 0x7E8);
+  CHECK(st1.size() == 3 && st1[2] > 135, "STFT B1 on top, raw %d", st1.size() == 3 ? st1[2] : -1);
+  // Idle stall: fresh start at 0 APP / 0 VSS, warning flicker about
+  // 2 s after it catches, then dead to KOEO, rpm 0.
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); sim.start(t.ms);
+  t.advance(3200);   // 0.9 s crank + ~2.3 s running
+  CHECK(sim.stallWarning(), "impending-stall warning (LED flicker) at ~2 s");
+  CHECK(sim.live().running, "still running during warning");
+  t.advance(2500);
+  CHECK(!sim.live().running && sim.live().keyOn, "stalled, key still on");
+  CHECK(sim.live().rpm == 0, "rpm 0 after stall");
+  // Throttle above 10% keeps it alive, trims still poor.
+  sim.start(t.ms); sim.setApp(20, t.ms, true); t.advance(6000);
+  CHECK(sim.live().running && !sim.stallWarning(), "throttle saves it");
+  auto lt1b = t.one(0x7E0, {1, 0x07}, 0x7E8);
+  CHECK(lt1b.size() == 3 && lt1b[2] > 145, "trims still poor on throttle");
+  // Back to idle: it dies again.
+  sim.setApp(0, t.ms, true); t.advance(5000);
+  CHECK(!sim.live().running, "stalls again back at idle");
+  // Repair: fault toggle off, starts and idles, trims normalize.
+  sim.setFault(0, false); sim.start(t.ms); t.advance(6000);
+  CHECK(sim.live().running && !sim.stallWarning(), "repaired: idles");
+  auto lt1c = t.one(0x7E0, {1, 0x07}, 0x7E8);
+  CHECK(lt1c.size() == 3 && lt1c[2] < 140, "LTFT normal after repair, raw %d",
+        lt1c.size() == 3 ? lt1c[2] : -1);
 }
 
 static void testIsoTpBlock() {
@@ -332,7 +370,7 @@ int main() {
   testImpala();
   testSierra();
   testGlitch();
-  testSlot4();
+  testRaptor();
   testIsoTpBlock();
   printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;

@@ -232,6 +232,7 @@ static void publishStatus() {
   s.running = g_sim.live().running;
   s.cranking = g_sim.cranking();
   s.cel = g_sim.celLamp();
+  s.stallWarn = g_sim.stallWarning();
   s.app = g_sim.appKnob(); s.vss = g_sim.vssKnob(); s.ectKnob = g_sim.ectKnob();
   s.fuel = g_sim.fuelKnob(); s.ambient = g_sim.ambientKnob();
   s.rpm = v.rpm; s.ect = v.ectC; s.mapKpa = v.mapKpa; s.mafGs = v.mafGs; s.o2v = v.o2v[0];
@@ -420,7 +421,7 @@ static void lcdLine(uint8_t row, const char* text) {
 static void codeSummary(const Status& s, char* out, size_t n) {
   int pend = 0, conf = 0, perm = 0;
   for (uint8_t i = 0; i < s.nModules; i++) { pend += s.mod[i].nPend; conf += s.mod[i].nConf; perm += s.mod[i].nPerm; }
-  snprintf(out, n, "Pnd%d Cur%d Perm%d %s", pend, conf, perm, s.cel ? "CEL" : "");
+  snprintf(out, n, "Pnd%d Cur%d Pmt%d %s", pend, conf, perm, s.cel ? "CEL" : "");
 }
 
 static void uiTask(void*) {
@@ -488,8 +489,13 @@ static void uiTask(void*) {
     // Off = key off, red = KOEO (red during crank too), green = KOER.
     // Both off while a vehicle change is in progress. CEL is a
     // separate yellow LED, also active-low, driven from GPIO 18.
-    digitalWrite(PIN_RUN_RED, s.keyOn && !s.running && !s.changing ? LOW : HIGH);
-    digitalWrite(PIN_RUN_GREEN, s.keyOn && s.running && !s.changing ? LOW : HIGH);
+    // Impending idle stall (lean Raptor): red and green flicker back
+    // and forth, ~4 Hz, until it stalls to solid red or the student
+    // gets on the throttle and saves it.
+    bool flickerRed = s.stallWarn && ((now / 250) % 2 == 0);
+    bool flickerGreen = s.stallWarn && ((now / 250) % 2 != 0);
+    digitalWrite(PIN_RUN_RED, !s.changing && (flickerRed || (s.keyOn && !s.running)) ? LOW : HIGH);
+    digitalWrite(PIN_RUN_GREEN, !s.changing && (flickerGreen || (s.keyOn && s.running && !s.stallWarn)) ? LOW : HIGH);
     digitalWrite(PIN_CEL, s.cel && !s.changing ? LOW : HIGH);
 
     if (now - lastLcd >= 200) {
@@ -517,8 +523,9 @@ static void uiTask(void*) {
         lcdLine(3, "");
       } else {
         lcdLine(0, cur ? cur->lcdName : "No profile");
-        const char* mode = !s.keyOn ? "KEY OFF" : s.cranking ? "CRANK" : s.running ? "KOER" : "KOEO";
-        snprintf(b, sizeof b, "%-7s%5.0frpm %4.0fC", mode, s.rpm, s.ect);
+        const char* mode = !s.keyOn ? "KEY OFF" : s.cranking ? "CRANK" : s.stallWarn ? "STALL?" : s.running ? "KOER" : "KOEO";
+        // rpm and ECT pulled left so the temperature unit fits the 20-char line
+        snprintf(b, sizeof b, "%-6s%4.0frpm %3.0fC", mode, s.rpm, s.ect);
         lcdLine(1, b);
         snprintf(b, sizeof b, "APP%3.0f%% VSS%4.0fkm/h", s.app, s.vss);
         lcdLine(2, b);

@@ -6,9 +6,9 @@ namespace obdsim {
 extern const Profile kVersa;
 extern const Profile kImpala;
 extern const Profile kSierra;
-extern const Profile kSlot4;
+extern const Profile kRaptor;
 
-static const Profile* const kSlots[kMaxProfiles] = {&kVersa, &kImpala, &kSierra, &kSlot4};
+static const Profile* const kSlots[kMaxProfiles] = {&kVersa, &kImpala, &kSierra, &kRaptor};
 
 const Profile* profileAt(uint8_t slot) { return slot < kMaxProfiles ? kSlots[slot] : nullptr; }
 uint8_t profileCount() { return kMaxProfiles; }

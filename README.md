@@ -12,13 +12,17 @@ and an instructor web page on the box's own Wi-Fi.
 | 1 | 2012 Nissan Versa 1.6, CVT | 7E8 ECM, 7E9 TCM | 3N1CN7AP3CL500456 |
 | 2 | 2016 Impala Limited 3.6 V6 | 7E8 ECM, 7EA TCM, 7EB fuel pump module | 2G1WA5E36G1500789 |
 | 3 | 2018 Sierra 2500HD L5P diesel | 7E8 ECM, 7EA TCM, 7EE (unidentified) | 1GT12TEY9JF500123 |
-| 4 | empty, ready for the capture | - | 1FTMF1CM1BF500234 (F-150 placeholder) |
+| 4 | 2017 Ford F-150 Raptor 3.5 HO EcoBoost (no capture, inferred) | 7E8 PCM, 7E9 TCM | 1FTFW1RG2HF500679 |
 
 VINs keep the real WMI, VDS, year and plant so the tool decodes the right
 truck; the serial is replaced and the check digit recalculated. The real
-VINs are not in this folder. Slot 4 is listed but refuses to load until
-`enabled = true` in `lib/obdsim/src/profile_slot4.cpp`. The header of that
-file is the capture checklist.
+VINs are not in this folder. The Raptor (slot 4) has no capture: every
+value is inferred, and it arrives with underboost P0299 plus lean both
+banks P0171/P0174, trims driven up, and an idle stall - about 2 s after
+start at 0 APP / 0 VSS the red/green run LEDs flicker back and forth
+with rpm sagging, then it dies to solid red. Throttle above 10% keeps
+it running. Switching the LEANBOOST fault off on the instructor page
+is the repair.
 
 Every profile value is marked **MEASURED** (read off the car) or
 **INFERRED** (chosen, or derived by a stated rule). CALID and CVN are
@@ -39,7 +43,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 497 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 573 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.

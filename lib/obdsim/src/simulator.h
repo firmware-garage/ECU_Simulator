@@ -70,6 +70,8 @@ struct ModelIn {
   bool keyOn, running, cranking;
   float app, vss, ectEngine, fuel, ambient;
   bool mafIatFault, purgeFault, kamLost, ectFault;
+  bool leanFault = false;   // Effect::LeanUnderboost active
+  bool stallWarn = false;   // impending idle stall: rpm sagging, LEDs flicker
   float keyOnSec, runSec;
 };
 
@@ -132,6 +134,7 @@ class Simulator {
   float driveCycleProgress() const;   // 0..1, monitors since clear
   float permCycleProgress() const;    // 0..1, toward the next permanent-code check
   bool cranking() const { return m_.crankLeft > 0; }
+  bool stallWarning() const { return stallWarn_; }  // flicker the run LEDs
   float appKnob() const { return appKnob_; }
   float ectKnob() const { return ectKnob_; }
   float vssKnob() const { return vssKnob_; }
@@ -203,6 +206,8 @@ class Simulator {
   float dcSec_ = 0, permSec_ = 0;       // drive-cycle accumulators
   float runAccum_ = 0;
   float commLossSec_ = 0;
+  float idleStallSec_ = 0;   // time at stall-prone idle (lean fault, APP<=10, VSS 0)
+  bool stallWarn_ = false;
   uint32_t rxCount_ = 0, txCount_ = 0;
 
   // glitch buffer
