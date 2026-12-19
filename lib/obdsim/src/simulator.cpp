@@ -500,10 +500,14 @@ void Simulator::tick(uint32_t nowMs) {
   if (dt <= 0) return;
   if (dt > 0.5f) dt = 0.5f;
 
-  // Pedal springs back: no change for 3 s and not held -> back to idle in ~1 s.
-  if (!appHold_ && appKnob_ > 0 && nowMs - appChangedMs_ > 3000) {
+  // Pedal springs back: no change for 3 s and not held -> back toward
+  // rest in ~1 s. Rest is 0 on most cars; the Raptor drifts down to
+  // 10% and stays there (Greg, Dec 19, 2026), which is exactly the
+  // throttle that keeps the lean truck alive, so a student has to
+  // deliberately turn APP below 10% to make it stall.
+  if (!appHold_ && appKnob_ > p_->appRestPct && nowMs - appChangedMs_ > 3000) {
     appKnob_ -= 100.0f * dt;
-    if (appKnob_ < 0) appKnob_ = 0;
+    if (appKnob_ < p_->appRestPct) appKnob_ = p_->appRestPct;
   }
 
   if (s_.keyOn) { keyOnSec_ += dt; m_.keyOnSec += dt; }
@@ -516,7 +520,7 @@ void Simulator::tick(uint32_t nowMs) {
     }
   }
 
-  // Lean/underboost idle stall (Raptor, Dec 19, 2026): at 0 APP and
+  // Lean/underboost idle stall (Raptor, Dec 19, 2026): below 10% APP and
   // 0 VSS the engine dies. About 2 s after start (or after returning
   // to a stall-prone idle) the impending stall shows as red/green
   // run LEDs flickering back and forth and rpm sagging; 2 s of that
@@ -525,7 +529,7 @@ void Simulator::tick(uint32_t nowMs) {
   // trims still poor. Restarting is a normal start press.
   {
     bool stallCond = effectActive(Effect::LeanUnderboost) && s_.running &&
-                     appKnob_ <= 10.0f && vssKnob_ <= 0.0f;
+                     appKnob_ < 10.0f && vssKnob_ <= 0.0f;
     if (stallCond) idleStallSec_ += dt; else idleStallSec_ = 0;
     stallWarn_ = stallCond && idleStallSec_ >= 2.0f;
     if (stallCond && idleStallSec_ >= 4.0f) stall();

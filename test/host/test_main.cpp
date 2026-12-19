@@ -328,6 +328,15 @@ static void testRaptor() {
   // Back to idle: it dies again.
   sim.setApp(0, t.ms, true); t.advance(5000);
   CHECK(!sim.live().running, "stalls again back at idle");
+  // Pedal drift: released APP settles at 10%, not zero, and 10%
+  // keeps the lean truck alive (Greg, Dec 19, 2026).
+  sim.start(t.ms); sim.setApp(50, t.ms); t.advance(6000);
+  CHECK(sim.live().running, "running after pedal release");
+  CHECK(sim.appKnob() == 10.0f, "APP drifted to 10, got %.0f", sim.appKnob());
+  // VSS does not drive rpm on the Raptor; APP only.
+  sim.setApp(0, t.ms, true); sim.setVss(80); t.advance(2000);
+  CHECK(sim.live().rpm < 800, "VSS 80, rpm still APP-driven, got %.0f", sim.live().rpm);
+  sim.setVss(0);
   // Repair: fault toggle off, starts and idles, trims normalize.
   sim.setFault(0, false); sim.start(t.ms); t.advance(6000);
   CHECK(sim.live().running && !sim.stallWarning(), "repaired: idles");

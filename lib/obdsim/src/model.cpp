@@ -66,7 +66,7 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     float ect = in.ectFault ? -40.0f : in.ectEngine;
     float coldAdd = c.coldIdleAddRpm * clampf((60.0f - ect) / 60.0f, 0, 1);
     float target;
-    if (in.vss > 2) target = 1100.0f + in.vss * 14.0f + a * 1800.0f;  // in gear, INFERRED
+    if (in.vss > 2 && p.vssDrivesRpm) target = 1100.0f + in.vss * 14.0f + a * 1800.0f;  // in gear, INFERRED
     else target = c.idleRpm + coldAdd + a * (c.maxNoLoadRpm - c.idleRpm);
     // Impending idle stall: rpm sags and hunts below idle, the way a
     // lean engine rolls before it dies. The LEDs flicker with it.

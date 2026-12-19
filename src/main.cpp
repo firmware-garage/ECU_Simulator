@@ -421,7 +421,11 @@ static void lcdLine(uint8_t row, const char* text) {
 static void codeSummary(const Status& s, char* out, size_t n) {
   int pend = 0, conf = 0, perm = 0;
   for (uint8_t i = 0; i < s.nModules; i++) { pend += s.mod[i].nPend; conf += s.mod[i].nConf; perm += s.mod[i].nPerm; }
-  snprintf(out, n, "Pnd%d Cur%d Pmt%d %s", pend, conf, perm, s.cel ? "CEL" : "");
+  char base[24];
+  snprintf(base, sizeof base, "Pnd%d Cur%d Pmt%d", pend, conf, perm);
+  // CEL against the right edge of the 20-char line when it fits.
+  if (s.cel && strlen(base) <= 17) snprintf(out, n, "%-17sCEL", base);
+  else snprintf(out, n, "%s%s", base, s.cel ? " CEL" : "");
 }
 
 static void uiTask(void*) {
@@ -524,10 +528,21 @@ static void uiTask(void*) {
       } else {
         lcdLine(0, cur ? cur->lcdName : "No profile");
         const char* mode = !s.keyOn ? "KEY OFF" : s.cranking ? "CRANK" : s.stallWarn ? "STALL?" : s.running ? "KOER" : "KOEO";
-        // rpm and ECT pulled left so the temperature unit fits the 20-char line
-        snprintf(b, sizeof b, "%-6s%4.0frpm %3.0fC", mode, s.rpm, s.ect);
+        // Fixed columns on the 20-char line, one space between each
+        // number and its unit, units against the right edge:
+        //   KOER   1548 rpm  89 C
+        //   KEY OFF   0 rpm  89 C   (mode takes the slack)
+        {
+          char num[8];
+          memset(b, ' ', 20); b[20] = 0;
+          memcpy(b, mode, strlen(mode) < 7 ? strlen(mode) : 7);
+          snprintf(num, sizeof num, "%4.0f", s.rpm);
+          memcpy(b + 7, num, 4); memcpy(b + 12, "rpm", 3);
+          snprintf(num, sizeof num, "%3.0f", s.ect);
+          memcpy(b + 15, num, 3); b[19] = 'C';
+        }
         lcdLine(1, b);
-        snprintf(b, sizeof b, "APP%3.0f%% VSS%4.0fkm/h", s.app, s.vss);
+        snprintf(b, sizeof b, "APP%3.0f%% VSS%4.0f km/h", s.app, s.vss);
         lcdLine(2, b);
         if (now < msgUntil) lcdLine(3, msg);
         else if (s.glitchMode == 2) lcdLine(3, s.glitchPlaying ? "Glitch: playing" : "Glitch: paused");

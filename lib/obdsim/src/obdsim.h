@@ -240,6 +240,8 @@ struct Profile {
   uint8_t stockFfModule;
   Bookkeeping book;
   float evapFuelMin, evapFuelMax;    // EVAP monitor fuel-level window (0,0 = none)
+  float appRestPct = 0;              // pedal springs back to this, not zero (Raptor: 10)
+  bool vssDrivesRpm = true;          // false: rpm answers to APP only (Raptor)
 };
 
 // Registry (profiles.cpp). Slot order is the LCD/web order.
