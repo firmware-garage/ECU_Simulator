@@ -30,7 +30,7 @@ page is the repair.
 
 The Versa carries a P0340 camshaft position sensor fault toggle:
 while it is on, the comprehensive component monitor shows incomplete
-and crank stretches from about 2 s to 5 s. Clearing codes on the
+and crank stretches from 0.9 s to 5 s. Clearing codes on the
 Versa sets P1000 (confirmed, no MIL) and puts every supported ECM
 monitor incomplete. P1000 clears, and the monitors complete, only
 after a completed drive cycle with no fault toggles active; any

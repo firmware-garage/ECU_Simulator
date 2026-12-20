@@ -63,7 +63,7 @@ static const FaultDef kFaults[] = {
     {"ECMOFF", "ECM drops off the bus (TCM sets U0100)", 1, {U(0x0100)}, 1, Trigger::CommLoss, Effect::EcmOffline,
      false, -1, 0, 0x00, false, PermClear::KeyCycle, true},
     // P0340 camshaft position sensor circuit (Greg, Dec 19, 2026):
-    // CCM shows incomplete and crank stretches from ~2 s to 5 s
+    // CCM shows incomplete and crank stretches from 0.9 s to 5 s
     // while the ECM syncs on the crank sensor alone.
     {"P0340", "Camshaft position sensor circuit (P0340), long crank", 0, {P(0x0340)}, 1,
      Trigger::Continuous, Effect::CamSensorFault, true, -1, 0, 0x00, false,
@@ -133,7 +133,7 @@ const Profile kVersa = {
     {160, 0, 0, 0, 4, 2, 0, 0},   // TSS 160 s, MIL/clear distance 0, warm-ups 0, 4 min since clear, 2 min MIL (MEASURED)
     15.0f, 85.0f,                 // EVAP monitor fuel window (INFERRED, typical Nissan) - at 3.1 % EVAP never completes
     0.0f, true,                   // pedal rest 0, VSS drives rpm
-    2.0f,                         // normal crank ~2 s (5 s with P0340)
+    0.9f,                         // normal crank 0.9 s like the others (5 s with P0340)
     true,                         // Mode 04 sets P1000, all monitors incomplete
 };
 

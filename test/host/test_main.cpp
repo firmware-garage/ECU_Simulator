@@ -202,7 +202,7 @@ static void testVersaP0340() {
   sim.setFault(5, true);   // P0340 toggle
   auto p1 = t.one(0x7DF, {1, 1}, 0x7E8);
   CHECK(p1.size() == 6 && (p1[3] & 0x40), "CCM incomplete with P0340, byte B %02X", p1.size() == 6 ? p1[3] : 0);
-  // Long crank: 5 s instead of the Versa's normal ~2 s.
+  // Long crank: 5 s instead of the normal 0.9 s.
   sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); sim.start(t.ms);
   t.advance(3000);
   CHECK(!sim.live().running && sim.cranking(), "still cranking at 3 s");
@@ -232,11 +232,11 @@ static void testVersaP0340() {
   p1 = t.one(0x7DF, {1, 1}, 0x7E8);
   CHECK(eq(p1, {0x41, 0x01, 0x00, 0x07, 0xE5, 0x00}), "all monitors complete %s", hex(p1).c_str());
   CHECK(!hasCode(codes(t, 0x0A, 0x7E8), P(0x0340)), "P0340 permanent erased");
-  // Normal crank is back to ~2 s.
-  sim.setVss(0); sim.stall(); t.advance(100); sim.start(t.ms); t.advance(1500);
-  CHECK(!sim.live().running, "normal crank still turning at 1.5 s");
-  t.advance(1000);
-  CHECK(sim.live().running, "normal crank catches at ~2 s");
+  // Normal crank is back to 0.9 s, same as the other vehicles.
+  sim.setVss(0); sim.stall(); t.advance(100); sim.start(t.ms); t.advance(500);
+  CHECK(!sim.live().running, "normal crank still turning at 0.5 s");
+  t.advance(600);
+  CHECK(sim.live().running, "normal crank catches at 0.9 s");
 }
 
 static void testImpala() {

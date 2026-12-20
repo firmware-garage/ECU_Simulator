@@ -274,7 +274,7 @@ void Simulator::setKey(bool on, uint32_t) {
 void Simulator::start(uint32_t) {
   if (!p_ || s_.running) return;
   if (!s_.keyOn) setKey(true, 0);
-  // Crank time is per profile (Versa ~2 s); a cam sensor fault
+  // Crank time is per profile (0.9 s normally); a cam sensor fault
   // stretches it to 5 s while the ECM syncs on crank alone.
   m_.crankLeft = effectActive(Effect::CamSensorFault) ? 5.0f : p_->crankSec;
 }
