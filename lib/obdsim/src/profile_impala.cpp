@@ -59,6 +59,12 @@ static const FaultDef kFaults[] = {
     // G111-on-starter repair: ECM silent, the other two keep talking. U0100 INFERRED.
     {"ECMOFF", "ECM drops off the bus (TCM sets U0100) (inferred)", 1, {U(0x0100)}, 1, Trigger::CommLoss,
      Effect::EcmOffline, false, -1, 0, 0x00, false, PermClear::KeyCycle, false},
+    // FPCM reads the low-side fuel pressure sensor; circuit high (open
+    // ground / short to reference) pegs PID 0A at the 743 kPa sensor
+    // limit in both FPCM and ECM, and the FPCM asks the ECM for the
+    // MIL with P069E, the fuel-system twin of TCM P0700. INFERRED.
+    {"P018D", "Fuel pressure sensor circuit high, FPCM requests MIL (P018D/P069E) (inferred)", 2, {P(0x018D)}, 1,
+     Trigger::Continuous, Effect::FuelPressHigh, true, 0, P(0x069E), 0x00, true, PermClear::DriveCycle, false},
 };
 
 // P0118 stored in every tier when captured; the sensor was replaced, so the

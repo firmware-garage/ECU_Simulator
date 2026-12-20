@@ -62,7 +62,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 648 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 664 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.
@@ -232,7 +232,9 @@ termination on the box: the simulator is the only node besides the tool.
   needing a restart. Versa P0444 is checked 5 s after each start, Sierra P1339
   2 s after each key-on, matching how those cars set them. A TCM fault on the
   Impala sets P0700 in the ECM. ECM-offline makes the ECM go silent and the
-  TCM log U0100 after 5 s.
+  TCM log U0100 after 5 s. The Impala FPCM fuel-pressure-sensor fault sets
+  P018D in the fuel pump module, pegs PID 0A at the 743 kPa sensor limit in
+  both FPCM and ECM, and the FPCM requests the MIL with P069E in the ECM.
 - **Mode 04:** clears current, pending, freeze frame, MIL and counters, and
   resets monitors. Permanent codes stay until a full drive cycle passes with
   the fault gone (the Versa TCM's U codes clear on the next key cycle with the

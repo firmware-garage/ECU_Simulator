@@ -71,7 +71,8 @@ struct ModelIn {
   float app, vss, ectEngine, fuel, ambient;
   bool mafIatFault, purgeFault, kamLost, ectFault;
   bool leanFault = false;
-  bool ebpSkew = false;   // Effect::LeanUnderboost active
+  bool ebpSkew = false;   // Effect::EbpSkew active
+  bool fuelPressHigh = false;   // Effect::FuelPressHigh active
   bool stallWarn = false;   // impending idle stall: rpm sagging, LEDs flicker
   float keyOnSec, runSec;
 };

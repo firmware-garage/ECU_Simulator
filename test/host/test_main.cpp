@@ -290,6 +290,16 @@ static void testImpala() {
   sim.setFault(1, true); t.advance(10500);
   CHECK(hasCode(codes(t, 3, 0x7EA), P(0x0751)), "TCM P0751");
   CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0700)), "ECM P0700");
+  sim.setFault(1, false);
+  // FPCM fuel pressure sensor circuit high -> P018D in FPCM, P069E in
+  // ECM, PID 0A pegged at the 743 kPa sensor limit (raw 248) in both.
+  sim.setFault(3, true); t.advance(300);
+  CHECK(eq(t.one(0x7E3, {1, 0x0A}, 0x7EB), {0x41, 0x0A, 248}), "FPCM fuel press at limit");
+  CHECK(eq(t.one(0x7E0, {1, 0x0A}, 0x7E8), {0x41, 0x0A, 248}), "ECM fuel press at limit");
+  t.advance(10500);
+  CHECK(hasCode(codes(t, 3, 0x7EB), P(0x018D)), "FPCM P018D");
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x069E)), "ECM P069E");
+  CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) != 0, "MIL on for P069E");
 }
 
 static void testSierra() {

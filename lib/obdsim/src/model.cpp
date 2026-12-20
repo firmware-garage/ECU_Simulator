@@ -167,6 +167,13 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     s.catC[0] = c.catFixed ? c.catFixedC : lag(s.catC[0], catTarget, 40, dt);
     s.catC[1] = c.catFixed ? c.catFixedC : lag(s.catC[1], catTarget - 5.0f * a, 40, dt);
   }
+  // Low-side fuel pressure sensor circuit high (P018D): voltage tracks
+  // pressure on this sensor, and an open ground / short to reference
+  // pulls the signal to the top of its range, so PID 0A reads at the
+  // sensor limit, 743 kPa on GM's 0-743 kPa scaling, in both the ECM
+  // and the FPCM that actually reads the sensor. Rail pressure (PID
+  // 23) is a different sensor and stays plausible, which is the tell.
+  if (in.fuelPressHigh) s.fuelPressKpa = 743.0f;
   s.iatC = in.mafIatFault ? -40.0f : c.iatC;
   s.iat2C = c.iatC + c.iat2Offset;
   s.ethanolPct = c.ethanolPct;

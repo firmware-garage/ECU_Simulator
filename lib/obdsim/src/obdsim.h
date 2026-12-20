@@ -149,6 +149,7 @@ enum class Effect : uint8_t {
   LeanUnderboost,  // lean both banks + underboost: trims driven up, stalls at idle
   CamSensorFault,  // P0340: CCM incomplete, long crank (5 s)
   EbpSkew,         // P0471: EBP reads +15 kPa, fails KOEO correlation
+  FuelPressHigh,   // P018D: low-side fuel pressure sensor circuit high, reads at limit
 };
 
 enum class PermClear : uint8_t { DriveCycle, KeyCycle };
