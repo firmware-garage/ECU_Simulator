@@ -171,6 +171,12 @@ static void testVersa() {
   // Mode 06
   auto m6 = t.one(0x7E0, {0x06, 0x01}, 0x7E8);
   CHECK(m6.size() == 1 + 12 * 9 && m6[1] == 0x01 && m6[2] == 0x83, "Mode 06 MID01 %zu", m6.size());
+  // Mode 06 misfire: cylinder 3 (MID A4) at 84 of 100 counts, no code
+  auto mf = t.one(0x7E0, {0x06, 0xA4}, 0x7E8);
+  CHECK(mf.size() == 1 + 2 * 9 && mf[1] == 0xA4 && mf[2] == 0x0B, "Mode 06 misfire cyl3 %zu", mf.size());
+  CHECK(mf.size() == 19 && ((mf[13] << 8) | mf[14]) == 84 && ((mf[17] << 8) | mf[18]) == 100,
+        "cyl3 current 84/100");
+  CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x0303)), "no P0303 below threshold");
   // Mode 04: codes go, permanents stay, monitors reset
   auto ok = t.one(0x7DF, {0x04}, 0x7E8);
   CHECK(eq(ok, {0x44}), "44");
@@ -300,6 +306,12 @@ static void testImpala() {
   CHECK(hasCode(codes(t, 3, 0x7EB), P(0x018D)), "FPCM P018D");
   CHECK(hasCode(codes(t, 3, 0x7E8), P(0x069E)), "ECM P069E");
   CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) != 0, "MIL on for P069E");
+  // Mode 06 catalysts: both banks near but under the 0.75 limit
+  auto c1 = t.one(0x7E0, {0x06, 0x21}, 0x7E8);
+  auto c2 = t.one(0x7E0, {0x06, 0x22}, 0x7E8);
+  CHECK(c1.size() == 10 && ((c1[4] << 8) | c1[5]) == 22295 && ((c1[8] << 8) | c1[9]) == 24590,
+        "cat bank1 0.68/0.75");
+  CHECK(c2.size() == 10 && ((c2[4] << 8) | c2[5]) == 23279, "cat bank2 0.71/0.75");
 }
 
 static void testSierra() {

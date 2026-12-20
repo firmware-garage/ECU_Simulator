@@ -31,6 +31,13 @@ static const Mode06Test kM06[] = {
     {0x01, 0x03, 0x0A, 0x0A69, 0x0A69, 0x0A69}, {0x01, 0x04, 0x0A, 0x126B, 0x126B, 0x126B},
     {0x01, 0x05, 0x10, 0, 0, 0},                {0x01, 0x06, 0x10, 0, 0, 0},
     {0x01, 0x91, 0x10, 0, 0, 0},                {0x01, 0x92, 0x10, 0, 0, 0},
+    // Catalyst monitors (INFERRED teaching values, Greg Dec 20, 2026):
+    // MID 21/22 = bank 1/2, TID 81 = oxygen storage / efficiency index,
+    // UASID 0x05 = 0.0000305/bit unitless ratio. Both banks are tired:
+    // bank 1 at 0.68 and bank 2 at 0.71 against a 0.75 limit, close to
+    // P0420/P0430 but not setting either. Higher index = weaker cat.
+    {0x21, 0x81, 0x05, 22295, 0, 24590},   // 0.680 vs 0.750 max
+    {0x22, 0x81, 0x05, 23279, 0, 24590},   // 0.710 vs 0.750 max
 };
 
 static const ModuleDef kModules[] = {
