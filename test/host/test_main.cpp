@@ -174,14 +174,14 @@ static void testVersa() {
   // Mode 04: codes go, permanents stay, monitors reset
   auto ok = t.one(0x7DF, {0x04}, 0x7E8);
   CHECK(eq(ok, {0x44}), "44");
-  CHECK(codes(t, 3, 0x7E8).empty(), "cleared");
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1000)) && codes(t, 3, 0x7E8).size() == 1, "cleared, P1000 only");
   CHECK(codes(t, 0x0A, 0x7E8).size() == 4, "permanent survive Mode 04");
-  CHECK(eq(t.one(0x7DF, {0x01, 0x01}, 0x7E8), {0x41, 0x01, 0x00, 0x07, 0xE5, 0xE5}), "after clear");
+  CHECK(eq(t.one(0x7DF, {0x01, 0x01}, 0x7E8), {0x41, 0x01, 0x01, 0x77, 0xE5, 0xE5}), "after clear: P1000, all monitors incomplete");
   // P0444 comes back: restart -> pending (no MIL) -> restart -> confirmed
-  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); sim.start(t.ms); t.advance(7000);
-  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0444)) && codes(t, 3, 0x7E8).empty(), "pending after start 1");
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); sim.start(t.ms); t.advance(8000);
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0444)) && !hasCode(codes(t, 3, 0x7E8), P(0x0444)), "pending after start 1");
   CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) == 0, "no MIL yet");
-  sim.stall(); t.advance(100); sim.start(t.ms); t.advance(7000);
+  sim.stall(); t.advance(100); sim.start(t.ms); t.advance(8000);
   CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0444)), "confirmed after start 2");
   CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) != 0, "MIL on");
   // ECM offline -> TCM U0100, ECM silent
@@ -192,6 +192,51 @@ static void testVersa() {
   sim.setFault(ecmoff, false);
   sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(100);
   CHECK(!hasCode(codes(t, 0x0A, 0x7E9), U(0x0100)), "U0100 permanent clears on key cycle with ECM");
+}
+
+static void testVersaP0340() {
+  // P0340 + P1000 readiness (Greg, Dec 19, 2026).
+  Simulator sim; sim.setTx(txHook, nullptr);
+  CHECK(sim.loadProfile(0, 0), "load versa p0340");
+  Tester t(sim); t.advance(200);
+  sim.setFault(5, true);   // P0340 toggle
+  auto p1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(p1.size() == 6 && (p1[3] & 0x40), "CCM incomplete with P0340, byte B %02X", p1.size() == 6 ? p1[3] : 0);
+  // Long crank: 5 s instead of the Versa's normal ~2 s.
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); sim.start(t.ms);
+  t.advance(3000);
+  CHECK(!sim.live().running && sim.cranking(), "still cranking at 3 s");
+  t.advance(2500);
+  CHECK(sim.live().running, "caught after ~5 s crank");
+  t.advance(11000);   // continuous trigger: pending at 5 s, confirmed at 10 s
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0340)), "P0340 confirmed");
+  CHECK(hasCode(codes(t, 0x0A, 0x7E8), P(0x0340)), "P0340 permanent");
+  // Clear: P1000 sets, all ECM monitors incomplete, MIL off.
+  t.one(0x7DF, {0x04}, 0x7E8);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1000)), "P1000 after clear");
+  CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x0340)), "P0340 cleared from confirmed");
+  p1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(eq(p1, {0x41, 0x01, 0x01, 0x77, 0xE5, 0xE5}), "all monitors incomplete %s", hex(p1).c_str());
+  // Test drive with toggles still on: P1000 and CCM stay.
+  sim.setEct(90); sim.setFuel(50); sim.setVss(60); sim.settings.driveCycleSec = 60;
+  t.advance(65000);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1000)), "P1000 stays while toggles on");
+  p1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(p1.size() == 6 && (p1[3] & 0x40), "CCM still incomplete, toggle on");
+  // Toggles off, completed drive cycle: monitors complete, P1000 clears.
+  sim.setFault(5, false); sim.setFault(0, false);   // P0340 and stock P0444
+  t.one(0x7DF, {0x04}, 0x7E8);   // clear again after the repair
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1000)), "P1000 resets on the repair clear");
+  t.advance(65000);
+  CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x1000)), "P1000 clears after clean drive cycle");
+  p1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(eq(p1, {0x41, 0x01, 0x00, 0x07, 0xE5, 0x00}), "all monitors complete %s", hex(p1).c_str());
+  CHECK(!hasCode(codes(t, 0x0A, 0x7E8), P(0x0340)), "P0340 permanent erased");
+  // Normal crank is back to ~2 s.
+  sim.setVss(0); sim.stall(); t.advance(100); sim.start(t.ms); t.advance(1500);
+  CHECK(!sim.live().running, "normal crank still turning at 1.5 s");
+  t.advance(1000);
+  CHECK(sim.live().running, "normal crank catches at ~2 s");
 }
 
 static void testImpala() {
@@ -383,6 +428,7 @@ static void testIsoTpBlock() {
 int main() {
   testEncoders();
   testVersa();
+  testVersaP0340();
   testImpala();
   testSierra();
   testGlitch();

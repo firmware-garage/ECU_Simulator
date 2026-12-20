@@ -146,6 +146,7 @@ enum class Effect : uint8_t {
   ShiftSolA,       // TCM shift solenoid A: no live change in generic OBD
   KamLost,         // keep-alive memory lost: LTFT reads 0
   LeanUnderboost,  // lean both banks + underboost: trims driven up, stalls at idle
+  CamSensorFault,  // P0340: CCM incomplete, long crank (5 s)
 };
 
 enum class PermClear : uint8_t { DriveCycle, KeyCycle };
@@ -165,6 +166,7 @@ struct FaultDef {
   bool blocksFuelMon;
   PermClear permClear;
   bool measured;           // code seen on the real car
+  bool blocksCcm = false;  // CCM (PID 01 byte B bit 2) stays incomplete while active
 };
 
 struct StockDtc {
@@ -242,6 +244,8 @@ struct Profile {
   float evapFuelMin, evapFuelMax;    // EVAP monitor fuel-level window (0,0 = none)
   float appRestPct = 0;              // pedal springs back to this, not zero (Raptor: 10)
   bool vssDrivesRpm = true;          // false: rpm answers to APP only (Raptor)
+  float crankSec = 0.9f;             // normal crank time before it catches
+  bool p1000OnClear = false;         // Mode 04 sets P1000 + all monitors incomplete (Versa)
 };
 
 // Registry (profiles.cpp). Slot order is the LCD/web order.

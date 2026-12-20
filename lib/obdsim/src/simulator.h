@@ -206,6 +206,7 @@ class Simulator {
   float dcSec_ = 0, permSec_ = 0;       // drive-cycle accumulators
   float runAccum_ = 0;
   float commLossSec_ = 0;
+  float p1000Sec_ = 0;       // clean drive-cycle time toward clearing P1000
   float idleStallSec_ = 0;   // time at stall-prone idle (lean fault, APP<=10, VSS 0)
   bool stallWarn_ = false;
   uint32_t rxCount_ = 0, txCount_ = 0;

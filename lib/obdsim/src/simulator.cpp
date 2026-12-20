@@ -93,7 +93,7 @@ void Simulator::resetRuntime() {
   for (auto& t : sess_) t.active = false;
   m_ = ModelCtx();
   dcSec_ = permSec_ = runAccum_ = commLossSec_ = 0;
-  idleStallSec_ = 0; stallWarn_ = false;
+  idleStallSec_ = 0; stallWarn_ = false; p1000Sec_ = 0;
   startSec_ = keyOnSec_ = 0;
   warmCounted_ = false;
   gcount_ = ghead_ = gidx_ = 0;
@@ -274,7 +274,9 @@ void Simulator::setKey(bool on, uint32_t) {
 void Simulator::start(uint32_t) {
   if (!p_ || s_.running) return;
   if (!s_.keyOn) setKey(true, 0);
-  m_.crankLeft = 0.9f;   // crank ~0.9 s then catch (INFERRED)
+  // Crank time is per profile (Versa ~2 s); a cam sensor fault
+  // stretches it to 5 s while the ECM syncs on crank alone.
+  m_.crankLeft = effectActive(Effect::CamSensorFault) ? 5.0f : p_->crankSec;
 }
 
 void Simulator::stall() { s_.running = false; m_.crankLeft = 0; stallWarn_ = false; idleStallSec_ = 0; }
@@ -291,6 +293,9 @@ bool Simulator::setFault(uint8_t idx, bool on) {
   if (f.active == on) return true;
   f.active = on;
   f.heldMs = 0;
+  p1000Sec_ = 0;   // any toggle change restarts the clean drive cycle
+  if (on && p_->faults[idx].blocksCcm)
+    mod_[p_->faults[idx].module].incB |= 0x04;   // CCM incomplete right away
   if (on) f.checkedThisCycle = false;   // start/key-on checks run at the next cycle
   return true;
 }
@@ -313,6 +318,17 @@ void Simulator::clearCodes(int mi) {
   if (mi <= 0) {   // ECM bookkeeping
     s_.distMilKm = 0; s_.distClearKm = 0; s_.warmups = 0; s_.minClear = 0; s_.minMil = 0;
     dcSec_ = 0;
+  }
+  // P1000 readiness (Versa, Greg Dec 19, 2026): clearing codes sets
+  // P1000 (confirmed, no MIL) and every supported ECM monitor goes
+  // incomplete. It clears only after a completed drive cycle with
+  // no fault toggles active - see updateMonitors.
+  if (p_->p1000OnClear && mi <= 0) {
+    ModuleRt& ecm = mod_[0];
+    ecm.incB = p_->modules[0].monBSupported & 0x07;
+    ecm.incD = p_->modules[0].monCSupported;
+    ecm.confirmed.add(P(0x1000), false, PermClear::DriveCycle);
+    p1000Sec_ = 0;
   }
   for (uint8_t f = 0; f < p_->nFaults; f++) {
     const FaultDef& fd = p_->faults[f];
@@ -436,9 +452,14 @@ void Simulator::updateMonitors(float dt) {
   permSec_ += dt;
   float frac = dcSec_ / len;
   uint8_t blockC = 0;
-  bool blockFuel = false;
+  bool blockFuel = false, blockCcm = false, anyFault = false;
   for (uint8_t f = 0; f < p_->nFaults; f++)
-    if (frt_[f].active) { blockC |= p_->faults[f].blocksMonC; blockFuel |= p_->faults[f].blocksFuelMon; }
+    if (frt_[f].active) {
+      anyFault = true;
+      blockC |= p_->faults[f].blocksMonC;
+      blockFuel |= p_->faults[f].blocksFuelMon;
+      blockCcm |= p_->faults[f].blocksCcm;
+    }
   bool evapOk = true;
   if (p_->evapFuelMax > 0 && (s_.fuelLevelPct < p_->evapFuelMin || s_.fuelLevelPct > p_->evapFuelMax)) evapOk = false;
   const MonStep* st = p_->compression ? kComp : kSpark;
@@ -456,7 +477,24 @@ void Simulator::updateMonitors(float dt) {
         m.incD &= ~st[k].bit;
       }
     }
-    m.incB &= ~0x04;  // CCM completes as soon as the engine runs
+    // CCM completes as soon as the engine runs, unless a fault
+    // (P0340) is holding it incomplete.
+    if (blockCcm && i == 0) m.incB |= 0x04;
+    else m.incB &= ~0x04;
+  }
+  // P1000: a completed drive cycle with no fault toggles active
+  // completes every ECM monitor and clears the code. Time only
+  // accumulates while no toggle is on, and any toggle change or
+  // code clear restarts the count.
+  if (p_->p1000OnClear && mod_[0].confirmed.has(P(0x1000))) {
+    if (!anyFault) p1000Sec_ += dt;
+    if (!anyFault && p1000Sec_ >= len) {
+      mod_[0].confirmed.remove(P(0x1000));
+      mod_[0].pending.remove(P(0x1000));
+      mod_[0].incB = 0;
+      mod_[0].incD = 0;
+      p1000Sec_ = 0;
+    }
   }
   if (permSec_ >= len) {
     permSec_ = 0;
