@@ -49,8 +49,12 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     s.stft[0] = s.stft[1] = 0;
     // Learned trims are stored, not live: a lean truck shows its big
     // LTFT numbers KOEO too, before it ever starts.
-    s.ltft[0] = in.leanFault ? 18.0f : c.ltft[0];
-    s.ltft[1] = in.leanFault ? 19.0f : c.ltft[1];
+    // Vacuum leak: a fixed-size leak is a huge fraction of idle airflow
+    // and a rounding error at wide-open throttle, so the lean trims are
+    // dramatic at low pedal and trend normal as APP rises.
+    float leak = in.leanFault ? powf(1.0f - a, 1.5f) : 0.0f;
+    s.ltft[0] = c.ltft[0] + 23.0f * leak;
+    s.ltft[1] = c.ltft[1] + 24.0f * leak;
     s.lambdaWb = c.koeoLambda;
     s.wbVolt = 2.2376f + 1.63f * (c.koeoLambda - 0.999f);
     for (int i = 0; i < 4; i++) { s.o2v[i] = c.koeoO2[i]; s.o2trimUsed[i] = false; }
@@ -86,8 +90,8 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     // the lean/underboost fault caps actual boost near baro while the
     // command keeps climbing, which is the P0299 story in live data.
     s.boostCmdKpa = c.baro + 130.0f * a;
-    s.boostActKpa = in.leanFault ? c.baro + 18.0f * a : s.boostCmdKpa - 4.0f * a;
-    if (in.leanFault) {
+    s.boostActKpa = in.boostFault ? c.baro + 18.0f * a : s.boostCmdKpa - 4.0f * a;
+    if (in.boostFault) {
       float cap = c.baro + 15.0f * a;
       if (s.mapKpa > cap) s.mapKpa = cap;
     } else if (a > 0.25f) {
@@ -124,14 +128,16 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     float sw2 = tanhf(3.0f * sinf(m.phase + 1.3f));
     if (cl) {
       if (in.leanFault) {
-        // Lean both banks: front O2s biased low, wideband lambda
-        // ~1.13, and both trims driven up hard trying to correct it.
-        // STFT on top of an already-maxed LTFT is the tell.
-        s.o2v[0] = 0.20f + 0.11f * sw;
-        s.o2v[2] = 0.18f + 0.11f * sw2;
-        s.stft[0] = 12.0f - 2.3f * sw;
-        s.stft[1] = 13.0f - 2.3f * sw2;
-        s.lambdaWb = 1.13f + 0.01f * sinf(m.phase);
+        // Lean both banks from a vacuum leak: worst at idle, fading as
+        // the pedal opens and the leak becomes a small share of total
+        // airflow. Front O2s biased low and lambda lean in proportion,
+        // STFT stacked on an already-maxed LTFT at low APP is the tell.
+        float leak = powf(1.0f - a, 1.5f);
+        s.o2v[0] = 0.45f - 0.25f * leak + (0.38f - 0.27f * leak) * sw;
+        s.o2v[2] = 0.45f - 0.27f * leak + (0.38f - 0.27f * leak) * sw2;
+        s.stft[0] = c.stft[0] + 17.0f * leak - 2.3f * sw;
+        s.stft[1] = c.stft[1] + 18.0f * leak - 2.3f * sw2;
+        s.lambdaWb = 1.0f + 0.13f * leak + 0.01f * sinf(m.phase);
       } else {
         s.o2v[0] = 0.45f + 0.38f * sw;
         s.o2v[2] = 0.45f + 0.38f * sw2;
@@ -155,8 +161,9 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
       s.o2trim[0] = c.frontTrimPct[0]; s.o2trim[2] = c.frontTrimPct[1];
     }
     s.wbVolt = 2.2376f + 1.63f * (s.lambdaWb - 0.999f);
-    s.ltft[0] = in.kamLost ? 0 : (in.leanFault ? 18.0f : c.ltft[0]);
-    s.ltft[1] = in.kamLost ? 0 : (in.leanFault ? 19.0f : c.ltft[1]);
+    float leakLt = in.leanFault ? powf(1.0f - a, 1.5f) : 0.0f;
+    s.ltft[0] = in.kamLost ? 0 : c.ltft[0] + 23.0f * leakLt;
+    s.ltft[1] = in.kamLost ? 0 : c.ltft[1] + 24.0f * leakLt;
 
     // EVAP purge only runs warm and in closed loop.
     s.purgePct = (cl && !in.purgeFault) ? c.purgeWarmPct * (1.0f + 0.5f * a) : 0;

@@ -90,9 +90,30 @@ struct LiveState {
 };
 
 // --------------------------------------------------------- profiles -------
+enum class Effect : uint8_t {
+  None,
+  EctOpenHigh,     // ECT circuit high (open): ECT reads -40 C
+  MafIatUnplugged, // MAF/IAT connector off: MAF 0 g/s, IAT -40 C
+  PurgeOpen,       // EVAP purge solenoid circuit open: purge reads 0 %
+  GlowPlug,        // one glow plug open: no live-data change (lamp still works)
+  EcmOffline,      // ECM stops answering on the bus
+  ShiftSolA,       // TCM shift solenoid A: no live change in generic OBD
+  KamLost,         // keep-alive memory lost: LTFT reads 0
+  LeanBanks,       // lean both banks (vacuum leak): trims driven up at low APP, stalls at idle
+  Underboost,      // P0299: actual boost capped near baro while command climbs
+  CamSensorFault,  // P0340: CCM incomplete, long crank (5 s)
+  EbpSkew,         // P0471: EBP reads +15 kPa, fails KOEO correlation
+  FuelPressHigh,   // P018D: low-side fuel pressure sensor circuit high, reads at limit
+};
+
 struct Mode06Test {
   uint8_t mid, tid, uasid;
   uint16_t value, min, max;
+  // Optional dynamic result: while failEffect is active the test
+  // reports failValue (outside its limits) instead of value. This is
+  // how a fault toggle shows up in Mode 06 as a failed monitor.
+  uint16_t failValue = 0;
+  Effect failEffect = Effect::None;
 };
 
 // Big diesel PIDs carry fixed per-truck data (AECD timers). Stored as the
@@ -137,20 +158,6 @@ enum class Trigger : uint8_t {
   CommLoss,     // set by a module that stops hearing the ECM
 };
 
-enum class Effect : uint8_t {
-  None,
-  EctOpenHigh,     // ECT circuit high (open): ECT reads -40 C
-  MafIatUnplugged, // MAF/IAT connector off: MAF 0 g/s, IAT -40 C
-  PurgeOpen,       // EVAP purge solenoid circuit open: purge reads 0 %
-  GlowPlug,        // one glow plug open: no live-data change (lamp still works)
-  EcmOffline,      // ECM stops answering on the bus
-  ShiftSolA,       // TCM shift solenoid A: no live change in generic OBD
-  KamLost,         // keep-alive memory lost: LTFT reads 0
-  LeanUnderboost,  // lean both banks + underboost: trims driven up, stalls at idle
-  CamSensorFault,  // P0340: CCM incomplete, long crank (5 s)
-  EbpSkew,         // P0471: EBP reads +15 kPa, fails KOEO correlation
-  FuelPressHigh,   // P018D: low-side fuel pressure sensor circuit high, reads at limit
-};
 
 enum class PermClear : uint8_t { DriveCycle, KeyCycle };
 

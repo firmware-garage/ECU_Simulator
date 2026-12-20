@@ -25,8 +25,12 @@ it running. The pedal drifts back to 10% when released, not zero, so
 10% is the resting state that keeps it alive; a student turns APP
 all the way to zero to make it stall, and only at 0 APP and 0 VSS -
 rolling with VSS drawing rpm up keeps it alive at zero throttle.
-Switching the LEANBOOST fault off on the instructor
-page is the repair.
+The two faults are separate toggles: P0299 caps actual boost near
+baro while the command climbs, and the lean fault is a vacuum leak,
+so trims are dramatic at low pedal (LTFT about +22% at 10% APP) and
+trend toward normal as APP rises and the leak becomes a small share
+of total airflow. The stall belongs to the lean fault only.
+Switching a fault off on the instructor page is its repair.
 
 The Versa carries a P0340 camshaft position sensor fault toggle:
 while it is on, the comprehensive component monitor shows incomplete
@@ -62,7 +66,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 685 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 719 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.
@@ -235,13 +239,17 @@ termination on the box: the simulator is the only node besides the tool.
   TCM log U0100 after 5 s. The Impala FPCM fuel-pressure-sensor fault sets
   P018D in the fuel pump module, pegs PID 0A at the 743 kPa sensor limit in
   both FPCM and ECM, and the FPCM requests the MIL with P069E in the ECM.
-- **Mode 06:** Versa and Impala ECMs answer. Beyond the captured O2 monitor
+- **Mode 06:** Versa, Impala, and Raptor ECMs answer. Beyond the captured O2 monitor
   (MID 01), the Versa carries per-cylinder misfire counts (MID A2-A5, TID
   0B EWMA and 0C current) with cylinder 3 at 84 of a 100-count limit, close
   to P0303 without setting it, and the Impala carries both catalyst monitors
   (MID 21/22, TID 81) at 0.68 and 0.71 against a 0.75 limit, close to
   P0420/P0430 without setting either. Those teaching values are inferred,
-  not captured. Sierra and Raptor have no Mode 06 data yet.
+  not captured. The Raptor carries a full inferred Mode 06 table (O2,
+  catalyst, EVAP, VVT, fuel system, misfire, boost, cam timing,
+  thermostat) with every value near its limit; MID B0 TID 80 reports a
+  fail value while P0299 is on and fuel-system MID 81/82 report fail
+  values while the lean fault is on. Sierra has no Mode 06 data yet.
 - **Mode 04:** clears current, pending, freeze frame, MIL and counters, and
   resets monitors. Permanent codes stay until a full drive cycle passes with
   the fault gone (the Versa TCM's U codes clear on the next key cycle with the

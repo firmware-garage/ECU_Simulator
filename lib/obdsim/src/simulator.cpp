@@ -189,7 +189,8 @@ bool Simulator::loadProfile(uint8_t slot, uint32_t nowMs) {
   in.mafIatFault = effectActive(Effect::MafIatUnplugged);
   in.purgeFault = effectActive(Effect::PurgeOpen);
   in.kamLost = effectActive(Effect::KamLost);
-  in.leanFault = effectActive(Effect::LeanUnderboost);
+  in.leanFault = effectActive(Effect::LeanBanks);
+  in.boostFault = effectActive(Effect::Underboost);
   in.ebpSkew = effectActive(Effect::EbpSkew);
   in.fuelPressHigh = effectActive(Effect::FuelPressHigh);
   // run the model a few seconds so filtered values settle on the idle capture
@@ -568,7 +569,7 @@ void Simulator::tick(uint32_t nowMs) {
   // (or rolling, VSS > 0) cancels the warning and it keeps running,
   // trims still poor. Restarting is a normal start press.
   {
-    bool stallCond = effectActive(Effect::LeanUnderboost) && s_.running &&
+    bool stallCond = effectActive(Effect::LeanBanks) && s_.running &&
                      appKnob_ <= 0.0f && vssKnob_ <= 0.0f;
     if (stallCond) idleStallSec_ += dt; else idleStallSec_ = 0;
     stallWarn_ = stallCond && idleStallSec_ >= 2.0f;
@@ -588,7 +589,8 @@ void Simulator::tick(uint32_t nowMs) {
   in.mafIatFault = effectActive(Effect::MafIatUnplugged);
   in.purgeFault = effectActive(Effect::PurgeOpen);
   in.kamLost = effectActive(Effect::KamLost);
-  in.leanFault = effectActive(Effect::LeanUnderboost);
+  in.leanFault = effectActive(Effect::LeanBanks);
+  in.boostFault = effectActive(Effect::Underboost);
   in.ebpSkew = effectActive(Effect::EbpSkew);
   in.fuelPressHigh = effectActive(Effect::FuelPressHigh);
   in.stallWarn = stallWarn_;
@@ -1045,7 +1047,8 @@ uint16_t Simulator::handleRequest(uint8_t mi, const uint8_t* rq, uint8_t len, bo
       for (uint8_t k = 0; k < m.nM06; k++) {
         const Mode06Test& t = m.m06[k];
         if (t.mid != mid) continue;
-        uint8_t r[9] = {t.mid, t.tid, t.uasid, (uint8_t)(t.value >> 8), (uint8_t)t.value,
+        uint16_t tv = (t.failEffect != Effect::None && effectActive(t.failEffect)) ? t.failValue : t.value;
+        uint8_t r[9] = {t.mid, t.tid, t.uasid, (uint8_t)(tv >> 8), (uint8_t)tv,
                         (uint8_t)(t.min >> 8), (uint8_t)t.min, (uint8_t)(t.max >> 8), (uint8_t)t.max};
         memcpy(o + n, r, 9);
         n += 9;

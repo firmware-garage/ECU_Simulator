@@ -12,16 +12,18 @@
 // recalculated (= 2), per the repo rule. The scraped VIN Greg pasted
 // is not stored here.
 //
-// The truck's story (Greg, Dec 19, 2026): underboost P0299 plus lean
-// on both banks P0171/P0174, all confirmed with the MIL on. Live data
-// shows it: LTFT +18/+19 %, STFT another +12/+13 % on top, front O2s
-// biased low, wideband lambda ~1.13, commanded boost climbing with
-// pedal while actual boost stays near baro. At 0 APP and 0 VSS it
-// stalls: about 2 s after start the red/green run LEDs flicker back
-// and forth with rpm sagging, then it dies to solid red, rpm 0, key
-// still on. Throttle above 10% keeps it running, trims still poor.
-// The fault toggle starts ON; switching it off is the repair (trims
-// normalize, no stall), codes stay until cleared and driven out.
+// The truck's story (Greg, Dec 19, 2026; faults split Dec 20):
+// underboost P0299 plus lean on both banks P0171/P0174, all
+// confirmed with the MIL on, as two separate toggles both starting
+// ON. The lean fault is a vacuum leak: trims dramatic at low pedal
+// (LTFT about +22% at 10% APP, STFT stacked on top, front O2s biased
+// low, lambda ~1.11) trending toward normal as APP rises. At 0 APP
+// and 0 VSS the lean fault stalls it: about 2 s after start the
+// red/green run LEDs flicker with rpm sagging, then it dies to
+// solid red, rpm 0, key still on. The underboost fault alone caps
+// actual boost near baro while the command climbs, no stall, trims
+// normal. Switching a toggle off is that fault's repair; codes stay
+// until cleared and driven out.
 #include "obdsim.h"
 
 namespace obdsim {
@@ -38,28 +40,94 @@ static const uint8_t kEcmPids[] = {0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x0
 // does not speak Mode 22. Generic TCM list below is INFERRED.
 static const uint8_t kTcmPids[] = {0x01, 0x05, 0x0C, 0x0D, 0x42};
 
+// Mode 06 (Greg's chart, Dec 20, 2026; all INFERRED, no capture).
+// Values are the chart's NEAR_FAIL column: every monitor close to its
+// limit, none failed, on a truck that already has codes. Two groups
+// report a FAIL value while their fault toggle is active instead:
+// MID B0 TID 80 (boost error, psi) fails at 5.2 while P0299 is on,
+// and fuel-system MID 81/82 TID 84/85 fail past their limits while
+// the lean fault is on. UASID scalings are best-effort inferred; the
+// value/limit margins are the chart's either way. Supported-MID
+// bitmasks derive from this table, so they read CC000001 / C0000079 /
+// CC000001 / 00000001 / C0000001 / FE01C001 - the chart's $A0 mask
+// (FF01C000) claimed an A8 cylinder this V6 does not have and omitted
+// the C0 block its own data uses, so the table wins.
+static const Mode06Test kM06[] = {
+    {0x01, 0x80, 0x84, 230, 65286, 250},  // 0.23 mA, limits -0.25..0.25
+    {0x01, 0x81, 0x0F, 2850, 100, 3000},  // 285 ohm, limits 10..300
+    {0x02, 0x07, 0x0B, 335, 0, 350},  // 0.335 V, limits 0..0.35
+    {0x02, 0x08, 0x0B, 575, 550, 1100},  // 0.575 V, limits 0.55..1.1
+    {0x02, 0x82, 0x10, 425, 0, 450},  // 425 ms, limits 0..450
+    {0x05, 0x80, 0x84, 65306, 65286, 250},  // -0.23 mA, limits -0.25..0.25
+    {0x05, 0x81, 0x0F, 2880, 100, 3000},  // 288 ohm, limits 10..300
+    {0x06, 0x07, 0x0B, 338, 0, 350},  // 0.338 V, limits 0..0.35
+    {0x06, 0x08, 0x0B, 570, 550, 1100},  // 0.57 V, limits 0.55..1.1
+    {0x06, 0x82, 0x10, 430, 0, 450},  // 430 ms, limits 0..450
+    {0x21, 0x80, 0x05, 8852, 8197, 32787},  // 0.27 ratio, limits 0.25..1.0
+    {0x22, 0x80, 0x05, 8525, 8197, 32787},  // 0.26 ratio, limits 0.25..1.0
+    {0x3A, 0x80, 0x81, 64516, 57344, 64586},  // -1020 Pa, limits -8192..-950
+    {0x3B, 0x81, 0x81, 64726, 57344, 64786},  // -810 Pa, limits -8192..-750
+    {0x3C, 0x8C, 0x81, 64216, 60555, 64291},  // -1320 Pa, limits -4981..-1245
+    {0x3D, 0x83, 0x81, 2350, 57344, 2490},  // 2350 Pa, limits -8192..2490
+    {0x3D, 0x84, 0x81, 2040, 1992, 8191},  // 2040 Pa, limits 1992..8191
+    {0x41, 0x80, 0x04, 400, 350, 3200},  // 0.4 A, limits 0.35..3.2
+    {0x42, 0x80, 0x04, 300, 250, 2500},  // 0.3 A, limits 0.25..2.5
+    {0x45, 0x80, 0x04, 390, 350, 3200},  // 0.39 A, limits 0.35..3.2
+    {0x46, 0x80, 0x04, 290, 250, 2500},  // 0.29 A, limits 0.25..2.5
+    {0x81, 0x84, 0x87, 3610, 61696, 3840, 4608, Effect::LeanBanks},  // 14.1 %, fail 18.0, limits -15..15
+    {0x81, 0x85, 0x07, 2867, 0, 3072, 3712, Effect::LeanBanks},  // 11.2 %, fail 14.5, limits 0..12
+    {0x82, 0x84, 0x87, 3558, 61696, 3840, 4352, Effect::LeanBanks},  // 13.9 %, fail 17.0, limits -15..15
+    {0x82, 0x85, 0x07, 2918, 0, 3072, 3635, Effect::LeanBanks},  // 11.4 %, fail 14.2, limits 0..12
+    {0xA1, 0x0B, 0x24, 1120, 0, 1200},  // 1120 counts, limits 0..1200
+    {0xA1, 0x0C, 0x24, 61000, 0, 65535},  // 61000 counts, limits 0..65535
+    {0xA2, 0x0B, 0x24, 1110, 0, 1200},  // 1110 counts, limits 0..1200
+    {0xA2, 0x0C, 0x24, 59500, 0, 65535},  // 59500 counts, limits 0..65535
+    {0xA3, 0x0B, 0x24, 1090, 0, 1200},  // 1090 counts, limits 0..1200
+    {0xA3, 0x0C, 0x24, 60200, 0, 65535},  // 60200 counts, limits 0..65535
+    {0xA4, 0x0B, 0x24, 1140, 0, 1200},  // 1140 counts, limits 0..1200
+    {0xA4, 0x0C, 0x24, 62100, 0, 65535},  // 62100 counts, limits 0..65535
+    {0xA5, 0x0B, 0x24, 1105, 0, 1200},  // 1105 counts, limits 0..1200
+    {0xA5, 0x0C, 0x24, 58900, 0, 65535},  // 58900 counts, limits 0..65535
+    {0xA6, 0x0B, 0x24, 1130, 0, 1200},  // 1130 counts, limits 0..1200
+    {0xA6, 0x0C, 0x24, 61400, 0, 65535},  // 61400 counts, limits 0..65535
+    {0xA7, 0x0B, 0x24, 1115, 0, 1200},  // 1115 counts, limits 0..1200
+    {0xA7, 0x0C, 0x24, 60800, 0, 65535},  // 60800 counts, limits 0..65535
+    {0xB0, 0x80, 0x84, 4200, 61036, 4500, 5200, Effect::Underboost},  // 4.2 psi, fail 5.2, limits -4.5..4.5
+    {0xB1, 0x82, 0x04, 7900, 0, 8500},  // 7.9 deg, limits 0..8.5
+    {0xB1, 0x83, 0x04, 8100, 0, 8500},  // 8.1 deg, limits 0..8.5
+    {0xB2, 0x82, 0x04, 8000, 0, 8500},  // 8.0 deg, limits 0..8.5
+    {0xB2, 0x83, 0x04, 8200, 0, 8500},  // 8.2 deg, limits 0..8.5
+    {0xC0, 0x80, 0x03, 17450, 17200, 23500},  // 174.5 degF, limits 172..235
+};
+
 static const ModuleDef kModules[] = {
     {"PCM", "PowertrainCtl", 0x7E0, 0x7E8, kEcmPids, sizeof(kEcmPids), nullptr, 0,
      0x07, 0xE5,   // MIS FUEL CCM; CAT EVAP O2S HTR EGR/VVT supported (INFERRED)
      0x02, 0xE5,   // stock: fuel monitor + byte C incomplete, fault active
      0x02,         // after Mode 04 fuel monitor incomplete (INFERRED)
      true, "FORD-35HO-2017", 0x00000000,   // CALID/CVN PLACEHOLDER
-     0, 0.0f, 14.4f, 12.6f, 0, 0x0B, nullptr, 0},
+     0, 0.0f, 14.4f, 12.6f, 0, 0x0B, kM06, sizeof(kM06) / sizeof(kM06[0])},
     {"TCM", "TransmissionCtl", 0x7E1, 0x7E9, kTcmPids, sizeof(kTcmPids), nullptr, 0,
      0x04, 0x00, 0x00, 0x00, 0x00, false, "CALID-PLACEHOLDR", 0x00000000,
      0, 0.0f, 14.4f, 12.6f, 0, 0x0B, nullptr, 0},
 };
 
 static const FaultDef kFaults[] = {
-    // The truck as it arrives: one toggle, three codes, lean live
-    // data and the idle stall all hang off this effect.
-    {"LEANBOOST", "Underboost + lean both banks, stalls at idle (P0299/P0171/P0174)", 0,
-     {P(0x0299), P(0x0171), P(0x0174)}, 3, Trigger::Continuous, Effect::LeanUnderboost,
+    // The truck as it arrives: both toggles on, three codes. Split
+    // Dec 20, 2026 at Greg's direction so each fault can be taught
+    // alone: underboost caps actual boost and fails Mode 06 B0/80;
+    // the lean fault is a vacuum leak (trims worst at low APP, fading
+    // as the pedal opens), stalls at idle, and fails Mode 06 81/82.
+    {"P0299", "Underboost, actual boost capped near baro (P0299)", 0,
+     {P(0x0299)}, 1, Trigger::Continuous, Effect::Underboost,
+     true, -1, 0, 0xFF, false, PermClear::DriveCycle, false},
+    {"LEAN", "Lean both banks, vacuum leak, stalls at idle (P0171/P0174)", 0,
+     {P(0x0171), P(0x0174)}, 2, Trigger::Continuous, Effect::LeanBanks,
      true, -1, 0, 0xFF, true, PermClear::DriveCycle, false},
     {"P0118", "ECT circuit high, reads -40 C (generic)", 0, {P(0x0118)}, 1, Trigger::Continuous,
      Effect::EctOpenHigh, true, -1, 0, 0xFF, true, PermClear::DriveCycle, false},
 };
-static const char* const kStockFaultsOn[] = {"LEANBOOST"};
+static const char* const kStockFaultsOn[] = {"P0299", "LEAN"};
 
 // All three codes stored in every tier at load, MIL on.
 static const StockDtc kStock[] = {
@@ -96,7 +164,7 @@ const Profile kRaptor = {
     0x00,              // Ford pads with 00 (INFERRED)
     raptor::kModules, 2, raptor::kFaults, sizeof(raptor::kFaults) / sizeof(raptor::kFaults[0]),
     raptor::kStock, sizeof(raptor::kStock) / sizeof(raptor::kStock[0]),
-    raptor::kStockFaultsOn, 1,
+    raptor::kStockFaultsOn, 2,
     {
         // ---- warm idle, all INFERRED (no capture) ----
         650, 5500, 350,           // idle, no-load max, cold add rpm
