@@ -440,20 +440,18 @@ static void testRaptor() {
   auto bm0 = t.one(0x7E0, {0x06, 0x00}, 0x7E8);
   CHECK(eq(bm0, {0x46, 0x00, 0xCC, 0x00, 0x00, 0x01}), "M06 bitmap 00 %s", hex(bm0).c_str());
   auto bmA = t.one(0x7E0, {0x06, 0xA0}, 0x7E8);
-  CHECK(eq(bmA, {0x46, 0xA0, 0xFE, 0x00, 0x00, 0x01}), "M06 bitmap A0 %s", hex(bmA).c_str());
-  auto th = t.one(0x7E0, {0x06, 0xE1}, 0x7E8);
-  CHECK(th.size() == 10 && ((th[4] << 8) | th[5]) == 19500, "thermostat E1/80 at 195 F");
+  CHECK(eq(bmA, {0x46, 0xA0, 0xFE, 0x00, 0x00, 0x00}), "M06 bitmap A0 %s", hex(bmA).c_str());
   auto b0 = t.one(0x7E0, {0x06, 0x85}, 0x7E8);
   CHECK(b0.size() == 10 && ((b0[4] << 8) | b0[5]) == 5200, "85/80 fail value while P0299 on");
   auto f81 = t.one(0x7E0, {0x06, 0x81}, 0x7E8);
-  CHECK(f81.size() == 19 && ((f81[4] << 8) | f81[5]) == 4608, "81/84 fail value while lean on");
+  CHECK(f81.size() == 19 && ((f81[4] << 8) | f81[5]) == 1800, "81/84 fail value while lean on");
   // Separation: boost fault alone - no stall, trims normal, B0 fails.
   sim.setFault(1, false); sim.setApp(0, t.ms, true); sim.start(t.ms); t.advance(6000);
   CHECK(sim.live().running && !sim.stallWarning(), "P0299 alone does not stall");
   auto ltB = t.one(0x7E0, {1, 0x07}, 0x7E8);
   CHECK(ltB.size() == 3 && ltB[2] < 140, "P0299 alone trims normal, raw %d", ltB.size() == 3 ? ltB[2] : -1);
   auto f81b = t.one(0x7E0, {0x06, 0x81}, 0x7E8);
-  CHECK(f81b.size() == 19 && ((f81b[4] << 8) | f81b[5]) == 3610, "81/84 back to near-fail, lean off");
+  CHECK(f81b.size() == 19 && ((f81b[4] << 8) | f81b[5]) == 1410, "81/84 back to near-fail, lean off");
   // Lean alone: vacuum-leak trims fade with pedal.
   sim.setFault(0, false); sim.setFault(1, true); sim.setApp(80, t.ms, true); t.advance(1000);
   auto ltHi = t.one(0x7E0, {1, 0x07}, 0x7E8);

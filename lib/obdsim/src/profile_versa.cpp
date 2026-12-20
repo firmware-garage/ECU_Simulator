@@ -33,14 +33,14 @@ static const Mode06Test kM06[] = {
     // cycles, TID 0C = last/current cycle, UASID 0x24 = 1 count/bit.
     // Cylinder 3 is misfiring at 84 counts against a 100-count limit:
     // close enough to find in Mode 06, not enough to set P0303. The
-    // other cylinders show the small background counts a real engine
-    // accumulates. Real limits are often reported as 65535 (no count
+    // other cylinders sit at zero or one count, as Greg usually sees
+    // in practice (Dec 20, 2026). Real limits are often reported as 65535 (no count
     // threshold, the code sets on rate); a finite limit is used here so
     // students can see the margin.
-    {0xA2, 0x0B, 0x24, 3, 0, 100}, {0xA2, 0x0C, 0x24, 4, 0, 100},
-    {0xA3, 0x0B, 0x24, 2, 0, 100}, {0xA3, 0x0C, 0x24, 1, 0, 100},
+    {0xA2, 0x0B, 0x24, 0, 0, 100}, {0xA2, 0x0C, 0x24, 1, 0, 100},
+    {0xA3, 0x0B, 0x24, 0, 0, 100}, {0xA3, 0x0C, 0x24, 0, 0, 100},
     {0xA4, 0x0B, 0x24, 61, 0, 100}, {0xA4, 0x0C, 0x24, 84, 0, 100},
-    {0xA5, 0x0B, 0x24, 5, 0, 100}, {0xA5, 0x0C, 0x24, 6, 0, 100},
+    {0xA5, 0x0B, 0x24, 1, 0, 100}, {0xA5, 0x0C, 0x24, 0, 0, 100},
 };
 
 static const ModuleDef kModules[] = {

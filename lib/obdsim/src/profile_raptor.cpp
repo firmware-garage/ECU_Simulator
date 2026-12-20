@@ -59,12 +59,12 @@ static const uint8_t kTcmPids[] = {0x01, 0x05, 0x0C, 0x0D, 0x42};
 // reported as particulate-matter-filter monitors.
 static const Mode06Test kM06[] = {
     {0x01, 0x80, 0x84, 230, 65286, 250},  // 0.23 mA, limits -0.25..0.25
-    {0x01, 0x81, 0x0F, 2850, 100, 3000},  // 285 ohm, limits 10..300
+    {0x01, 0x81, 0x0F, 285, 10, 300},  // heater current 2.85 A, limits 0.10..3.00
     {0x02, 0x07, 0x0B, 335, 0, 350},  // 0.335 V, limits 0..0.35
     {0x02, 0x08, 0x0B, 575, 550, 1100},  // 0.575 V, limits 0.55..1.1
     {0x02, 0x82, 0x10, 425, 0, 450},  // 425 ms, limits 0..450
     {0x05, 0x80, 0x84, 65306, 65286, 250},  // -0.23 mA, limits -0.25..0.25
-    {0x05, 0x81, 0x0F, 2880, 100, 3000},  // 288 ohm, limits 10..300
+    {0x05, 0x81, 0x0F, 288, 10, 300},  // heater current 2.88 A, limits 0.10..3.00
     {0x06, 0x07, 0x0B, 338, 0, 350},  // 0.338 V, limits 0..0.35
     {0x06, 0x08, 0x0B, 570, 550, 1100},  // 0.57 V, limits 0.55..1.1
     {0x06, 0x82, 0x10, 430, 0, 450},  // 430 ms, limits 0..450
@@ -79,30 +79,29 @@ static const Mode06Test kM06[] = {
     {0x42, 0x80, 0x04, 300, 250, 2500},  // 0.3 A, limits 0.25..2.5
     {0x45, 0x80, 0x04, 390, 350, 3200},  // 0.39 A, limits 0.35..3.2
     {0x46, 0x80, 0x04, 290, 250, 2500},  // 0.29 A, limits 0.25..2.5
-    {0x81, 0x84, 0x87, 3610, 61696, 3840, 4608, Effect::LeanBanks},  // 14.1 %, fail 18.0, limits -15..15
-    {0x81, 0x85, 0x07, 2867, 0, 3072, 3712, Effect::LeanBanks},  // 11.2 %, fail 14.5, limits 0..12
-    {0x82, 0x84, 0x87, 3558, 61696, 3840, 4352, Effect::LeanBanks},  // 13.9 %, fail 17.0, limits -15..15
-    {0x82, 0x85, 0x07, 2918, 0, 3072, 3635, Effect::LeanBanks},  // 11.4 %, fail 14.2, limits 0..12
-    {0xA1, 0x0B, 0x24, 1120, 0, 1200},  // 1120 counts, limits 0..1200
-    {0xA1, 0x0C, 0x24, 61000, 0, 65535},  // 61000 counts, limits 0..65535
-    {0xA2, 0x0B, 0x24, 1110, 0, 1200},  // 1110 counts, limits 0..1200
-    {0xA2, 0x0C, 0x24, 59500, 0, 65535},  // 59500 counts, limits 0..65535
-    {0xA3, 0x0B, 0x24, 1090, 0, 1200},  // 1090 counts, limits 0..1200
-    {0xA3, 0x0C, 0x24, 60200, 0, 65535},  // 60200 counts, limits 0..65535
-    {0xA4, 0x0B, 0x24, 1140, 0, 1200},  // 1140 counts, limits 0..1200
-    {0xA4, 0x0C, 0x24, 62100, 0, 65535},  // 62100 counts, limits 0..65535
-    {0xA5, 0x0B, 0x24, 1105, 0, 1200},  // 1105 counts, limits 0..1200
-    {0xA5, 0x0C, 0x24, 58900, 0, 65535},  // 58900 counts, limits 0..65535
-    {0xA6, 0x0B, 0x24, 1130, 0, 1200},  // 1130 counts, limits 0..1200
-    {0xA6, 0x0C, 0x24, 61400, 0, 65535},  // 61400 counts, limits 0..65535
-    {0xA7, 0x0B, 0x24, 1115, 0, 1200},  // 1115 counts, limits 0..1200
-    {0xA7, 0x0C, 0x24, 60800, 0, 65535},  // 60800 counts, limits 0..65535
+    {0x81, 0x84, 0xAF, 1410, 64036, 1500, 1800, Effect::LeanBanks},  // 14.1 %, fail 18.0, limits -15..15
+    {0x81, 0x85, 0x2F, 1120, 0, 1200, 1450, Effect::LeanBanks},  // 11.2 %, fail 14.5, limits 0..12
+    {0x82, 0x84, 0xAF, 1390, 64036, 1500, 1700, Effect::LeanBanks},  // 13.9 %, fail 17.0, limits -15..15
+    {0x82, 0x85, 0x2F, 1140, 0, 1200, 1420, Effect::LeanBanks},  // 11.4 %, fail 14.2, limits 0..12
+    {0xA1, 0x0B, 0x24, 5, 0, 1200},  // 5 counts, limits 0..1200
+    {0xA1, 0x0C, 0x24, 9, 0, 65535},  // 9 counts, limits 0..65535
+    {0xA2, 0x0B, 0x24, 0, 0, 1200},  // 0 counts, limits 0..1200
+    {0xA2, 0x0C, 0x24, 0, 0, 65535},  // 0 counts, limits 0..65535
+    {0xA3, 0x0B, 0x24, 0, 0, 1200},  // 0 counts, limits 0..1200
+    {0xA3, 0x0C, 0x24, 0, 0, 65535},  // 0 counts, limits 0..65535
+    {0xA4, 0x0B, 0x24, 0, 0, 1200},  // 0 counts, limits 0..1200
+    {0xA4, 0x0C, 0x24, 0, 0, 65535},  // 0 counts, limits 0..65535
+    {0xA5, 0x0B, 0x24, 3, 0, 1200},  // 3 counts, limits 0..1200
+    {0xA5, 0x0C, 0x24, 5, 0, 65535},  // 5 counts, limits 0..65535
+    {0xA6, 0x0B, 0x24, 2, 0, 1200},  // 2 counts, limits 0..1200
+    {0xA6, 0x0C, 0x24, 4, 0, 65535},  // 4 counts, limits 0..65535
+    {0xA7, 0x0B, 0x24, 0, 0, 1200},  // 0 counts, limits 0..1200
+    {0xA7, 0x0C, 0x24, 0, 0, 65535},  // 0 counts, limits 0..65535
     {0x85, 0x80, 0x84, 4200, 61036, 4500, 5200, Effect::Underboost},  // boost error 4.2 psi, fail 5.2, limits -4.5..4.5
-    {0x35, 0x82, 0x04, 7900, 0, 8500},  // 7.9 deg, limits 0..8.5
-    {0x35, 0x83, 0x04, 8100, 0, 8500},  // 8.1 deg, limits 0..8.5
-    {0x36, 0x82, 0x04, 8000, 0, 8500},  // 8.0 deg, limits 0..8.5
-    {0x36, 0x83, 0x04, 8200, 0, 8500},  // 8.2 deg, limits 0..8.5
-    {0xE1, 0x80, 0x03, 19500, 17400, 23500},  // thermostat 195 degF, limits 174..235 (manufacturer-defined MID)
+    {0x35, 0x82, 0x04, 4200, 0, 8500},  // 4.2 deg, limits 0..8.5
+    {0x35, 0x83, 0x04, 4500, 0, 8500},  // 4.5 deg, limits 0..8.5
+    {0x36, 0x82, 0x04, 4300, 0, 8500},  // 4.3 deg, limits 0..8.5
+    {0x36, 0x83, 0x04, 4400, 0, 8500},  // 4.4 deg, limits 0..8.5
 };
 
 static const ModuleDef kModules[] = {

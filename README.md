@@ -66,7 +66,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 724 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 719 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.
@@ -246,8 +246,8 @@ termination on the box: the simulator is the only node besides the tool.
   (MID 21/22, TID 81) at 0.68 and 0.71 against a 0.75 limit, close to
   P0420/P0430 without setting either. Those teaching values are inferred,
   not captured. The Raptor carries a full inferred Mode 06 table (O2,
-  catalyst, EVAP, VVT, fuel system, misfire, boost, cam timing,
-  thermostat) with every value near its limit; MID 85 TID 80 reports a
+  catalyst, EVAP, VVT, fuel system, misfire, boost, cam timing)
+  with most values near their limits; MID 85 TID 80 reports a
   fail value while P0299 is on and fuel-system MID 81/82 report fail
   values while the lean fault is on. Sierra has no Mode 06 data yet.
 - **Mode 04:** clears current, pending, freeze frame, MIL and counters, and
