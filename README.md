@@ -97,7 +97,11 @@ up and nobody has joined; solid green means at least one client (the
 instructor phone or laptop) is connected. Board revisions disagree on
 the LED data pin (GPIO 38 on v1.1, GPIO 48 on the initial version and
 most clones), so the firmware drives both, neither being used for
-anything else. The small green LED beside the red power LED is a
+anything else. On the YD-ESP32-S3 clone, bridge the solder-jumper pads
+marked RGB beside the LED or it is not connected at all; that ties
+GPIO 48 to the LED data input. Leave the IN-OUT pads open: they make
+the 5V header pin a USB 5V output, and in this build the buck
+converter feeds 5V in. The small green LED beside the red power LED is a
 different animal: it is the CH343 bridge's TX activity light, flashing
 with the diagnostic serial log whenever CAN traffic is being logged.
 It is not controllable and needs no attention.

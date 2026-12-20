@@ -72,7 +72,13 @@ constexpr uint8_t LCD_ADDR = 0x27;  // try 0x3F if the screen stays blank
 // v1.1 uses GPIO 38, the initial version and most clones use GPIO 48.
 // Neither pin is used by anything else in this build, so the firmware
 // drives both with the same data and whichever one the board wired to
-// the LED lights it. Not to be confused with the small green TX LED
+// the LED lights it. On the YD-ESP32-S3 clone as built, the LED is
+// not connected until the solder-jumper pads marked RGB beside it are
+// bridged; that connects GPIO 48 to the LED data input (Greg spotted
+// the pads Dec 20, 2026). The IN-OUT pads on the other side configure
+// the 5V header pin as a USB 5V output; leave those open in this
+// build, where the buck converter feeds 5V in. Not to be confused
+// with the small green TX LED
 // beside the red power LED: that one is driven by the CH343 USB-UART
 // bridge and flashes with the diagnostic serial log during CAN
 // traffic, which is how this LED got noticed on Dec 20, 2026.
