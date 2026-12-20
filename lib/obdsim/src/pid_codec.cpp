@@ -30,8 +30,14 @@ static uint16_t boost16(float kpa) { return clampU16(rnd(kpa / 0.03125f)); }    
 // Module view: the TCM sees the same engine a little differently (its own
 // A/D, its own sample time). Offsets are per module in the profile.
 static float modRpm(const PidCtx& c) {
-  if (!c.s->running || c.s->rpm <= 0) return 0;
-  return c.s->rpm + c.m->rpmOffset;
+  // Cranking rpm is real rpm: the model turns the engine at 220 (gas)
+  // or 180 (diesel) during crank and the LCD shows it, so PID 0C must
+  // serve it too. Gating on running served 0 until the engine caught,
+  // which hid the Versa P0340 long crank from the scan tool entirely
+  // (Greg, Dec 20, 2026). The per-module offset is a running-engine
+  // sampling difference, so it does not apply while cranking.
+  if (c.s->rpm <= 0) return 0;
+  return c.s->rpm + (c.s->running ? c.m->rpmOffset : 0.0f);
 }
 static float modEct(const PidCtx& c) {
   // A sensor fault reads the same in every module that shares the signal.

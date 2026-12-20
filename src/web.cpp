@@ -356,8 +356,7 @@ void webBegin() {
 
 // Access-point client indicator on the onboard RGB LED. Polled from
 // webLoop, written only when the displayed state changes so the LED
-// data line is not being hammered. Dim values: this LED is bright and
-// it sits inside a closed box most of the time.
+// data line is not being hammered.
 static void updateApLed() {
   static uint32_t lastPoll = 0;
   static int lastState = -1;
@@ -371,8 +370,10 @@ static void updateApLed() {
   int state = clients > 0 ? 2 : ((now / 1000) % 2 == 0 ? 0 : 1);
   if (state == lastState) return;
   lastState = state;
-  uint8_t r = state == 0 ? 24 : 0;
-  uint8_t g = state == 0 ? 12 : state == 2 ? 24 : 0;
+  // Brightness 96/255: the first build used 24 and Greg could not see
+  // it in room light (Dec 20, 2026). Still well under full blast.
+  uint8_t r = state == 0 ? 96 : 0;
+  uint8_t g = state == 0 ? 48 : state == 2 ? 96 : 0;
   neopixelWrite(PIN_RGB_LED_A, r, g, 0);
   neopixelWrite(PIN_RGB_LED_B, r, g, 0);
 }

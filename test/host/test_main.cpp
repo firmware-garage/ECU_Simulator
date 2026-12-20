@@ -206,6 +206,11 @@ static void testVersaP0340() {
   sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); sim.start(t.ms);
   t.advance(3000);
   CHECK(!sim.live().running && sim.cranking(), "still cranking at 3 s");
+  // Cranking rpm must reach the scan tool, not just the LCD: PID 0C
+  // during the long crank reads the model's 220 rpm (raw 880).
+  auto pr = t.one(0x7DF, {1, 0x0C}, 0x7E8);
+  CHECK(pr.size() == 4 && ((pr[2] << 8) | pr[3]) == 880,
+        "crank rpm on PID 0C %s", hex(pr).c_str());
   t.advance(2500);
   CHECK(sim.live().running, "caught after ~5 s crank");
   t.advance(11000);   // continuous trigger: pending at 5 s, confirmed at 10 s
