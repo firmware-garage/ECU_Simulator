@@ -287,7 +287,8 @@ static void testImpala() {
   sim.setVss(60); sim.settings.driveCycleSec = 60; t.advance(65000);
   CHECK(hasCode(codes(t, 0x0A, 0x7E8), P(0x0118)), "perm stays while fault active");
   // Repair, clear, drive: permanent erased, monitors complete
-  sim.setFault(0, false); t.one(0x7DF, {0x04}, 0x7E8); t.advance(65000);
+  sim.setFault(0, false); sim.setFuel(50);   // EVAP window 15-85%
+  t.one(0x7DF, {0x04}, 0x7E8); t.advance(65000);
   CHECK(codes(t, 0x0A, 0x7E8).empty(), "perm erased after passing drive cycle");
   auto p1b = t.one(0x7DF, {1, 1}, 0x7E8);
   CHECK(p1b.size() == 6 && p1b[5] == 0x00 && (p1b[3] & 0x70) == 0, "all monitors complete %s", hex(p1b).c_str());
@@ -495,6 +496,31 @@ static void testRaptor() {
   CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x1000)), "raptor P1000 clears after clean drive cycle");
   rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
   CHECK(rp1.size() == 6 && rp1[5] == 0, "raptor monitors complete %s", hex(rp1).c_str());
+  // Monitor blocking (Greg, Dec 20, 2026): P0299 pending blocks CCM
+  // and catalyst, fuel system and EVAP still complete at 50% fuel.
+  // P0171/P0174 block fuel system and catalyst. EVAP needs 15-85%.
+  sim.setFault(0, true); sim.setApp(80, t.ms, true); t.advance(6000);
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0299)), "P0299 pending again");
+  t.one(0x7DF, {0x04}, 0x7E8);   // clear: monitors incomplete, P1000
+  t.advance(6000);               // fault re-pends during the drive
+  sim.setVss(60); t.advance(65000);
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && (rp1[3] & 0x40), "P0299 blocks CCM %s", hex(rp1).c_str());
+  CHECK(rp1.size() == 6 && (rp1[5] & 0x01), "P0299 blocks catalyst");
+  CHECK(rp1.size() == 6 && !(rp1[3] & 0x20), "P0299 leaves fuel system to complete");
+  CHECK(rp1.size() == 6 && !(rp1[5] & 0x04), "EVAP completes at 50%% fuel, no EVAP code");
+  sim.setFault(0, false); sim.setFault(1, true);
+  t.one(0x7DF, {0x04}, 0x7E8); t.advance(71000);
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && (rp1[3] & 0x20), "lean blocks fuel system %s", hex(rp1).c_str());
+  CHECK(rp1.size() == 6 && (rp1[5] & 0x01), "lean blocks catalyst");
+  sim.setFault(1, false); sim.setFuel(90);
+  t.one(0x7DF, {0x04}, 0x7E8); t.advance(65000);
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && (rp1[5] & 0x04), "EVAP held incomplete at 90%% fuel");
+  sim.setFuel(50); t.advance(10000);
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && !(rp1[5] & 0x04), "EVAP completes once fuel in 15-85%%");
 }
 
 static void testIsoTpBlock() {

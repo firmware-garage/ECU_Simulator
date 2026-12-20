@@ -128,7 +128,7 @@ const Profile kImpala = {
     nullptr,
     impala::stockFF, P(0x0118), 0,
     {198, 0, 0, 0, 3, 3, 0, 0},   // TSS 198 s, counters 0 (MEASURED); 4D/4E not supported
-    0.0f, 0.0f,
+    15.0f, 85.0f,   // EVAP monitor fuel window
 };
 
 }  // namespace obdsim

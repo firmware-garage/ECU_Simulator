@@ -124,10 +124,10 @@ static const FaultDef kFaults[] = {
     // as the pedal opens), stalls at idle, and fails Mode 06 81/82.
     {"P0299", "Underboost, actual boost capped near baro (P0299)", 0,
      {P(0x0299)}, 1, Trigger::Continuous, Effect::Underboost,
-     true, -1, 0, 0xFF, false, PermClear::DriveCycle, false},
+     true, -1, 0, 0x01, false, PermClear::DriveCycle, false, true},  // blocks catalyst + CCM
     {"LEAN", "Lean both banks, vacuum leak, stalls at idle (P0171/P0174)", 0,
      {P(0x0171), P(0x0174)}, 2, Trigger::Continuous, Effect::LeanBanks,
-     true, -1, 0, 0xFF, true, PermClear::DriveCycle, false},
+     true, -1, 0, 0x01, true, PermClear::DriveCycle, false},  // blocks catalyst + fuel system
     {"P0118", "ECT circuit high, reads -40 C (generic)", 0, {P(0x0118)}, 1, Trigger::Continuous,
      Effect::EctOpenHigh, true, -1, 0, 0xFF, true, PermClear::DriveCycle, false},
 };

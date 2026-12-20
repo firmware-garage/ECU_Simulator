@@ -455,7 +455,7 @@ void Simulator::updateMonitors(float dt) {
   permSec_ += dt;
   float frac = dcSec_ / len;
   uint8_t blockC = 0;
-  bool blockFuel = false, blockCcm = false, anyFault = false;
+  bool blockFuel = false, blockCcm = false, blockMisfire = false, anyFault = false;
   for (uint8_t f = 0; f < p_->nFaults; f++)
     if (frt_[f].active) {
       anyFault = true;
@@ -463,7 +463,32 @@ void Simulator::updateMonitors(float dt) {
       blockFuel |= p_->faults[f].blocksFuelMon;
       blockCcm |= p_->faults[f].blocksCcm;
     }
-  bool evapOk = true;
+  // Any code stored at least as pending blocks its own monitor
+  // (Greg, Dec 20, 2026), on top of the active-toggle blocks above:
+  // a monitor cannot complete while its test is failing. P0299
+  // blocks CCM and catalyst; P0171/P0174 block fuel system and
+  // catalyst; EVAP codes block EVAP.
+  bool evapCode = false;
+  for (uint8_t i = 0; i < p_->nModules; i++) {
+    const CodeList* lists[2] = {&mod_[i].pending, &mod_[i].confirmed};
+    for (int li = 0; li < 2; li++)
+      for (uint8_t k = 0; k < lists[li]->n; k++) {
+        uint16_t c = lists[li]->e[k].code;
+        if ((c & 0xC000) != 0) continue;              // P codes only
+        uint16_t n = c & 0x3FFF;
+        if (n == 0x0299 || n == 0x0234) { blockCcm = true; blockC |= 0x01; }
+        if (n == 0x0171 || n == 0x0172 || n == 0x0174 || n == 0x0175) { blockFuel = true; blockC |= 0x01; }
+        if (n >= 0x0300 && n <= 0x0312) blockMisfire = true;
+        if (n == 0x0420 || n == 0x0430) blockC |= 0x01;
+        if ((n >= 0x0440 && n <= 0x0457) || n == 0x0496 || n == 0x0497) evapCode = true;
+        if (n >= 0x0400 && n <= 0x0409) blockC |= 0x80;   // EGR/VVT
+        if ((n >= 0x0130 && n <= 0x0167)) blockC |= 0x20; // O2 sensor
+        if ((n >= 0x0030 && n <= 0x0038) || (n >= 0x0050 && n <= 0x0058)) blockC |= 0x40;  // O2 heater
+      }
+  }
+  // EVAP completes only with fuel 15-85% and no EVAP code pending
+  // or confirmed (Greg, Dec 20, 2026).
+  bool evapOk = !evapCode;
   if (p_->evapFuelMax > 0 && (s_.fuelLevelPct < p_->evapFuelMin || s_.fuelLevelPct > p_->evapFuelMax)) evapOk = false;
   const MonStep* st = p_->compression ? kComp : kSpark;
   size_t n = p_->compression ? sizeof(kComp) / sizeof(kComp[0]) : sizeof(kSpark) / sizeof(kSpark[0]);
@@ -473,6 +498,7 @@ void Simulator::updateMonitors(float dt) {
       if (frac < st[k].frac) continue;
       if (st[k].byteB) {
         if (st[k].bit == 0x02 && blockFuel) continue;
+        if (st[k].bit == 0x01 && blockMisfire) continue;
         m.incB &= ~st[k].bit;
       } else {
         if (blockC & st[k].bit) continue;
@@ -495,7 +521,8 @@ void Simulator::updateMonitors(float dt) {
       mod_[0].confirmed.remove(P(0x1000));
       mod_[0].pending.remove(P(0x1000));
       mod_[0].incB = 0;
-      mod_[0].incD = 0;
+      // EVAP still needs its fuel window / no EVAP code, even here.
+      mod_[0].incD = evapOk ? 0 : (uint8_t)(0x04 & p_->modules[0].monCSupported);
       p1000Sec_ = 0;
     }
   }
