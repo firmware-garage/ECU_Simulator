@@ -49,11 +49,13 @@ static const uint8_t kTcmPids[] = {0x01, 0x05, 0x0C, 0x0D, 0x42};
 // the lean fault is on. UASID scalings are best-effort inferred; the
 // value/limit margins are the chart's either way. Supported-MID
 // bitmasks derive from this table and match the chart photos Greg
-// sent Dec 20, 2026: CC000001 / C0000C79 / CC000001 / 00008001 /
-// C0000001 / FF000000. (An earlier transcription shifted VVT 35/36
-// to B1/B2, boost 71 to B0, and thermostat A8 to C0, which the Autel
-// dutifully reported as particulate-matter-filter monitors; the
-// photos are authoritative.)
+// sent Dec 20, 2026: CC000001 / C0000C79 / CC000001 / 00009001 /
+// C0000001 / FE000000, with the thermostat at MID 74 (Greg Dec 20,
+// 2026: the chart's A8 reported as cylinder 7 misfire on the Autel,
+// since A2-AD are per-cylinder misfire; 74/80 is thermostat, value
+// 195 degF, limits 174..235). An earlier transcription shifted VVT
+// 35/36 to B1/B2 and boost 71 to B0, which the Autel dutifully
+// reported as particulate-matter-filter monitors.
 static const Mode06Test kM06[] = {
     {0x01, 0x80, 0x84, 230, 65286, 250},  // 0.23 mA, limits -0.25..0.25
     {0x01, 0x81, 0x0F, 2850, 100, 3000},  // 285 ohm, limits 10..300
@@ -99,7 +101,7 @@ static const Mode06Test kM06[] = {
     {0x35, 0x83, 0x04, 8100, 0, 8500},  // 8.1 deg, limits 0..8.5
     {0x36, 0x82, 0x04, 8000, 0, 8500},  // 8.0 deg, limits 0..8.5
     {0x36, 0x83, 0x04, 8200, 0, 8500},  // 8.2 deg, limits 0..8.5
-    {0xA8, 0x80, 0x03, 17450, 17200, 23500},  // 174.5 degF, limits 172..235
+    {0x74, 0x80, 0x03, 19500, 17400, 23500},  // thermostat 195 degF, limits 174..235
 };
 
 static const ModuleDef kModules[] = {

@@ -440,7 +440,9 @@ static void testRaptor() {
   auto bm0 = t.one(0x7E0, {0x06, 0x00}, 0x7E8);
   CHECK(eq(bm0, {0x46, 0x00, 0xCC, 0x00, 0x00, 0x01}), "M06 bitmap 00 %s", hex(bm0).c_str());
   auto bmA = t.one(0x7E0, {0x06, 0xA0}, 0x7E8);
-  CHECK(eq(bmA, {0x46, 0xA0, 0xFF, 0x00, 0x00, 0x00}), "M06 bitmap A0 %s", hex(bmA).c_str());
+  CHECK(eq(bmA, {0x46, 0xA0, 0xFE, 0x00, 0x00, 0x00}), "M06 bitmap A0 %s", hex(bmA).c_str());
+  auto th = t.one(0x7E0, {0x06, 0x74}, 0x7E8);
+  CHECK(th.size() == 10 && ((th[4] << 8) | th[5]) == 19500, "thermostat 74/80 at 195 F");
   auto b0 = t.one(0x7E0, {0x06, 0x71}, 0x7E8);
   CHECK(b0.size() == 10 && ((b0[4] << 8) | b0[5]) == 5200, "71/80 fail value while P0299 on");
   auto f81 = t.one(0x7E0, {0x06, 0x81}, 0x7E8);
