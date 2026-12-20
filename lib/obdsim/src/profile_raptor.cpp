@@ -44,14 +44,16 @@ static const uint8_t kTcmPids[] = {0x01, 0x05, 0x0C, 0x0D, 0x42};
 // Values are the chart's NEAR_FAIL column: every monitor close to its
 // limit, none failed, on a truck that already has codes. Two groups
 // report a FAIL value while their fault toggle is active instead:
-// MID B0 TID 80 (boost error, psi) fails at 5.2 while P0299 is on,
+// MID 71 TID 80 (boost error, psi) fails at 5.2 while P0299 is on,
 // and fuel-system MID 81/82 TID 84/85 fail past their limits while
 // the lean fault is on. UASID scalings are best-effort inferred; the
 // value/limit margins are the chart's either way. Supported-MID
-// bitmasks derive from this table, so they read CC000001 / C0000079 /
-// CC000001 / 00000001 / C0000001 / FE01C001 - the chart's $A0 mask
-// (FF01C000) claimed an A8 cylinder this V6 does not have and omitted
-// the C0 block its own data uses, so the table wins.
+// bitmasks derive from this table and match the chart photos Greg
+// sent Dec 20, 2026: CC000001 / C0000C79 / CC000001 / 00008001 /
+// C0000001 / FF000000. (An earlier transcription shifted VVT 35/36
+// to B1/B2, boost 71 to B0, and thermostat A8 to C0, which the Autel
+// dutifully reported as particulate-matter-filter monitors; the
+// photos are authoritative.)
 static const Mode06Test kM06[] = {
     {0x01, 0x80, 0x84, 230, 65286, 250},  // 0.23 mA, limits -0.25..0.25
     {0x01, 0x81, 0x0F, 2850, 100, 3000},  // 285 ohm, limits 10..300
@@ -92,12 +94,12 @@ static const Mode06Test kM06[] = {
     {0xA6, 0x0C, 0x24, 61400, 0, 65535},  // 61400 counts, limits 0..65535
     {0xA7, 0x0B, 0x24, 1115, 0, 1200},  // 1115 counts, limits 0..1200
     {0xA7, 0x0C, 0x24, 60800, 0, 65535},  // 60800 counts, limits 0..65535
-    {0xB0, 0x80, 0x84, 4200, 61036, 4500, 5200, Effect::Underboost},  // 4.2 psi, fail 5.2, limits -4.5..4.5
-    {0xB1, 0x82, 0x04, 7900, 0, 8500},  // 7.9 deg, limits 0..8.5
-    {0xB1, 0x83, 0x04, 8100, 0, 8500},  // 8.1 deg, limits 0..8.5
-    {0xB2, 0x82, 0x04, 8000, 0, 8500},  // 8.0 deg, limits 0..8.5
-    {0xB2, 0x83, 0x04, 8200, 0, 8500},  // 8.2 deg, limits 0..8.5
-    {0xC0, 0x80, 0x03, 17450, 17200, 23500},  // 174.5 degF, limits 172..235
+    {0x71, 0x80, 0x84, 4200, 61036, 4500, 5200, Effect::Underboost},  // 4.2 psi, fail 5.2, limits -4.5..4.5
+    {0x35, 0x82, 0x04, 7900, 0, 8500},  // 7.9 deg, limits 0..8.5
+    {0x35, 0x83, 0x04, 8100, 0, 8500},  // 8.1 deg, limits 0..8.5
+    {0x36, 0x82, 0x04, 8000, 0, 8500},  // 8.0 deg, limits 0..8.5
+    {0x36, 0x83, 0x04, 8200, 0, 8500},  // 8.2 deg, limits 0..8.5
+    {0xA8, 0x80, 0x03, 17450, 17200, 23500},  // 174.5 degF, limits 172..235
 };
 
 static const ModuleDef kModules[] = {
@@ -115,7 +117,7 @@ static const ModuleDef kModules[] = {
 static const FaultDef kFaults[] = {
     // The truck as it arrives: both toggles on, three codes. Split
     // Dec 20, 2026 at Greg's direction so each fault can be taught
-    // alone: underboost caps actual boost and fails Mode 06 B0/80;
+    // alone: underboost caps actual boost and fails Mode 06 71/80;
     // the lean fault is a vacuum leak (trims worst at low APP, fading
     // as the pedal opens), stalls at idle, and fails Mode 06 81/82.
     {"P0299", "Underboost, actual boost capped near baro (P0299)", 0,
