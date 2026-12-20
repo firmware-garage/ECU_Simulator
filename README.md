@@ -247,7 +247,7 @@ termination on the box: the simulator is the only node besides the tool.
   P0420/P0430 without setting either. Those teaching values are inferred,
   not captured. The Raptor carries a full inferred Mode 06 table (O2,
   catalyst, EVAP, VVT, fuel system, misfire, boost, cam timing,
-  thermostat) with every value near its limit; MID 71 TID 80 reports a
+  thermostat) with every value near its limit; MID 85 TID 80 reports a
   fail value while P0299 is on and fuel-system MID 81/82 report fail
   values while the lean fault is on. Sierra has no Mode 06 data yet.
 - **Mode 04:** clears current, pending, freeze frame, MIL and counters, and

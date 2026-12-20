@@ -44,7 +44,8 @@ static const uint8_t kTcmPids[] = {0x01, 0x05, 0x0C, 0x0D, 0x42};
 // Values are the chart's NEAR_FAIL column: every monitor close to its
 // limit, none failed, on a truck that already has codes. Two groups
 // report a FAIL value while their fault toggle is active instead:
-// MID 71 TID 80 (boost error, psi) fails at 5.2 while P0299 is on,
+// MID 85 TID 80 (boost pressure control bank 1, error in psi) fails
+// at 5.2 while P0299 is on,
 // and fuel-system MID 81/82 TID 84/85 fail past their limits while
 // the lean fault is on. UASID scalings are best-effort inferred; the
 // value/limit margins are the chart's either way. Supported-MID
@@ -96,12 +97,12 @@ static const Mode06Test kM06[] = {
     {0xA6, 0x0C, 0x24, 61400, 0, 65535},  // 61400 counts, limits 0..65535
     {0xA7, 0x0B, 0x24, 1115, 0, 1200},  // 1115 counts, limits 0..1200
     {0xA7, 0x0C, 0x24, 60800, 0, 65535},  // 60800 counts, limits 0..65535
-    {0x71, 0x80, 0x84, 4200, 61036, 4500, 5200, Effect::Underboost},  // 4.2 psi, fail 5.2, limits -4.5..4.5
+    {0x85, 0x80, 0x84, 4200, 61036, 4500, 5200, Effect::Underboost},  // boost error 4.2 psi, fail 5.2, limits -4.5..4.5
     {0x35, 0x82, 0x04, 7900, 0, 8500},  // 7.9 deg, limits 0..8.5
     {0x35, 0x83, 0x04, 8100, 0, 8500},  // 8.1 deg, limits 0..8.5
     {0x36, 0x82, 0x04, 8000, 0, 8500},  // 8.0 deg, limits 0..8.5
     {0x36, 0x83, 0x04, 8200, 0, 8500},  // 8.2 deg, limits 0..8.5
-    {0x74, 0x80, 0x03, 19500, 17400, 23500},  // thermostat 195 degF, limits 174..235
+    {0xE1, 0x80, 0x03, 19500, 17400, 23500},  // thermostat 195 degF, limits 174..235 (manufacturer-defined MID)
 };
 
 static const ModuleDef kModules[] = {
@@ -119,7 +120,7 @@ static const ModuleDef kModules[] = {
 static const FaultDef kFaults[] = {
     // The truck as it arrives: both toggles on, three codes. Split
     // Dec 20, 2026 at Greg's direction so each fault can be taught
-    // alone: underboost caps actual boost and fails Mode 06 71/80;
+    // alone: underboost caps actual boost and fails Mode 06 85/80;
     // the lean fault is a vacuum leak (trims worst at low APP, fading
     // as the pedal opens), stalls at idle, and fails Mode 06 81/82.
     {"P0299", "Underboost, actual boost capped near baro (P0299)", 0,

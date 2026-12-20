@@ -435,16 +435,16 @@ static void testRaptor() {
   CHECK(sim.live().running, "any throttle at all prevents the stall");
   sim.setApp(0, t.ms, true); t.advance(5000);
   CHECK(!sim.live().running, "back to 0/0, stalls again");
-  // Mode 06: both faults on, 71/80 and 81/84 report FAIL values;
+  // Mode 06: both faults on, 85/80 and 81/84 report FAIL values;
   // supported-MID bitmaps match Greg's chart photos.
   auto bm0 = t.one(0x7E0, {0x06, 0x00}, 0x7E8);
   CHECK(eq(bm0, {0x46, 0x00, 0xCC, 0x00, 0x00, 0x01}), "M06 bitmap 00 %s", hex(bm0).c_str());
   auto bmA = t.one(0x7E0, {0x06, 0xA0}, 0x7E8);
-  CHECK(eq(bmA, {0x46, 0xA0, 0xFE, 0x00, 0x00, 0x00}), "M06 bitmap A0 %s", hex(bmA).c_str());
-  auto th = t.one(0x7E0, {0x06, 0x74}, 0x7E8);
-  CHECK(th.size() == 10 && ((th[4] << 8) | th[5]) == 19500, "thermostat 74/80 at 195 F");
-  auto b0 = t.one(0x7E0, {0x06, 0x71}, 0x7E8);
-  CHECK(b0.size() == 10 && ((b0[4] << 8) | b0[5]) == 5200, "71/80 fail value while P0299 on");
+  CHECK(eq(bmA, {0x46, 0xA0, 0xFE, 0x00, 0x00, 0x01}), "M06 bitmap A0 %s", hex(bmA).c_str());
+  auto th = t.one(0x7E0, {0x06, 0xE1}, 0x7E8);
+  CHECK(th.size() == 10 && ((th[4] << 8) | th[5]) == 19500, "thermostat E1/80 at 195 F");
+  auto b0 = t.one(0x7E0, {0x06, 0x85}, 0x7E8);
+  CHECK(b0.size() == 10 && ((b0[4] << 8) | b0[5]) == 5200, "85/80 fail value while P0299 on");
   auto f81 = t.one(0x7E0, {0x06, 0x81}, 0x7E8);
   CHECK(f81.size() == 19 && ((f81[4] << 8) | f81[5]) == 4608, "81/84 fail value while lean on");
   // Separation: boost fault alone - no stall, trims normal, B0 fails.
@@ -461,8 +461,8 @@ static void testRaptor() {
   auto ltLo = t.one(0x7E0, {1, 0x07}, 0x7E8);
   CHECK(ltLo.size() == 3 && ltHi.size() == 3 && ltLo[2] > ltHi[2] + 20,
         "vacuum leak: LTFT low APP raw %d vs high APP raw %d", ltLo[2], ltHi[2]);
-  auto b0b = t.one(0x7E0, {0x06, 0x71}, 0x7E8);
-  CHECK(b0b.size() == 10 && ((b0b[4] << 8) | b0b[5]) == 4200, "71/80 near-fail, boost fault off");
+  auto b0b = t.one(0x7E0, {0x06, 0x85}, 0x7E8);
+  CHECK(b0b.size() == 10 && ((b0b[4] << 8) | b0b[5]) == 4200, "85/80 near-fail, boost fault off");
   // Repair: both toggles off, starts and idles, trims normalize.
   sim.setFault(1, false); sim.setApp(0, t.ms, true); sim.start(t.ms); t.advance(6000);
   CHECK(sim.live().running && !sim.stallWarning(), "repaired: idles");
