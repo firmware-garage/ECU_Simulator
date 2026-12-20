@@ -97,8 +97,10 @@ up and nobody has joined; solid green means at least one client (the
 instructor phone or laptop) is connected. Board revisions disagree on
 the LED data pin (GPIO 38 on v1.1, GPIO 48 on the initial version and
 most clones), so the firmware drives both, neither being used for
-anything else. Undriven, that LED's floating data input picks up CAN
-bus noise and flashes green on its own during live data.
+anything else. The small green LED beside the red power LED is a
+different animal: it is the CH343 bridge's TX activity light, flashing
+with the diagnostic serial log whenever CAN traffic is being logged.
+It is not controllable and needs no attention.
 
 ## Pins (DevKitC-1 N16R8, default)
 

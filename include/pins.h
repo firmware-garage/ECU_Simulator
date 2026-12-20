@@ -72,8 +72,9 @@ constexpr uint8_t LCD_ADDR = 0x27;  // try 0x3F if the screen stays blank
 // v1.1 uses GPIO 38, the initial version and most clones use GPIO 48.
 // Neither pin is used by anything else in this build, so the firmware
 // drives both with the same data and whichever one the board wired to
-// the LED lights it. Left undriven, the floating data input picks up
-// bus noise and the LED freelances green flashes during CAN traffic
-// (observed Dec 20, 2026), which is what prompted giving it a real job.
+// the LED lights it. Not to be confused with the small green TX LED
+// beside the red power LED: that one is driven by the CH343 USB-UART
+// bridge and flashes with the diagnostic serial log during CAN
+// traffic, which is how this LED got noticed on Dec 20, 2026.
 constexpr uint8_t PIN_RGB_LED_A = 38;
 constexpr uint8_t PIN_RGB_LED_B = 48;
