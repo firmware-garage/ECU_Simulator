@@ -37,10 +37,14 @@ static const RawPid kEeeRaw[] = {{0x81, kEee81, 41}};
 
 // Seen on the screens. Captured but not modeled yet (layouts not verified):
 // 86 (PM sensor), 8C (wide-range O2), 94 (SCR inducement), 98 (EGT sensor 5+).
+// PID 73 exhaust pressure was NOT in the capture; added Dec 19, 2026
+// on Greg's call - GM shows an exhaust pressure sensor in the L5P ECM
+// pinout, and the KOEO MAP/BARO/EBP correlation lesson translates to
+// most makes whether or not this truck serves it on generic OBD.
 static const uint8_t kEcmPids[] = {0x01, 0x04, 0x05, 0x0A, 0x0B, 0x0C, 0x0D, 0x1C, 0x1F, 0x21, 0x2F,
                                    0x30, 0x31, 0x33, 0x42, 0x46, 0x4A, 0x4F, 0x51, 0x5C, 0x5D, 0x5E,
                                    0x61, 0x62, 0x63, 0x65, 0x68, 0x69, 0x6A, 0x6B, 0x6D, 0x70, 0x71,
-                                   0x77, 0x78, 0x7A, 0x7F, 0x81, 0x82, 0x83, 0x85, 0x89, 0x8A, 0x8B};
+                                   0x73, 0x77, 0x78, 0x7A, 0x7F, 0x81, 0x82, 0x83, 0x85, 0x89, 0x8A, 0x8B};
 static const uint8_t kTcmPids[] = {0x01, 0x1E, 0x42};   // PTO status via PID 1E: INFERRED PID choice
 static const uint8_t kEeePids[] = {0x01, 0x42, 0x81};
 
@@ -70,6 +74,11 @@ static const FaultDef kFaults[] = {
      Effect::EctOpenHigh, true, -1, 0, 0xFF, true, PermClear::DriveCycle, false},
     {"ECMOFF", "ECM drops off the bus (TCM sets U0100) (inferred)", 1, {U(0x0100)}, 1, Trigger::CommLoss,
      Effect::EcmOffline, false, -1, 0, 0x00, false, PermClear::KeyCycle, false},
+    // P0471 exhaust pressure range/performance: EBP skewed +15 kPa,
+    // caught by the KOEO correlation check against MAP/BARO/boost
+    // before cranking. Checked at key-on like the glow plug fault.
+    {"P0471", "Exhaust pressure sensor skewed, fails KOEO correlation (P0471)", 0, {P(0x0471)}, 1,
+     Trigger::AtKeyOn, Effect::EbpSkew, true, -1, 0, 0x08, false, PermClear::DriveCycle, false},
 };
 
 static const StockDtc kStock[] = {

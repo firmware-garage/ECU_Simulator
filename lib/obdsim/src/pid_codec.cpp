@@ -195,6 +195,11 @@ int encodePid(uint8_t pid, const PidCtx& c, uint8_t* o) {
       put16(o + 5, 0); put16(o + 7, 0);
       o[9] = 0;
       return 10;
+    case 0x73:  // exhaust pressure: A support, BC sensor 1, DE sensor 2 (0.01 kPa/bit)
+      o[0] = 0x01;
+      put16(o + 1, clampU16(rnd(s.ebpKpa * 100.0f)));
+      put16(o + 3, 0);
+      return 5;
     case 0x71:  // VGT: A support, B cmd A, C act A, D cmd B, E act B, F status
       o[0] = 0x03;
       o[1] = pctToByte(s.vgtCmdPct);

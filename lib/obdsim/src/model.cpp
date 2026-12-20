@@ -212,6 +212,11 @@ static void stepDiesel(LiveState& s, ModelCtx& m, const Profile& p, const ModelI
     s.fuelPressKpa = d.liftPumpKpa * clampf(in.keyOnSec / 2.0f, 0, 1);
     s.railCmdKpa = 0; s.railActKpa = d.koeoRailKpa; s.railBKpa = d.koeoRailKpa;
     s.boostCmdKpa = c.baro; s.boostActKpa = c.baro; s.mapKpa = c.baro;
+    // KOEO correlation: MAP, BARO, boost and EBP all read atmosphere.
+    // The P0471 fault skews EBP +15 kPa so the sanity check fails
+    // before cranking (Greg, Dec 19, 2026 - the old International
+    // 7.3L performance diag sheet test).
+    s.ebpKpa = c.baro + (in.ebpSkew ? 15.0f : 0.0f);
     s.vgtCmdPct = d.koeoVgt; s.vgtActPct = d.koeoVgt;
     s.egrCmdPct = 0; s.egrActPct = 0;
     s.noxPpm[0] = s.noxPpm[1] = 0;
@@ -238,6 +243,9 @@ static void stepDiesel(LiveState& s, ModelCtx& m, const Profile& p, const ModelI
   s.boostActKpa = d.boostActIdle + 160.0f * a * x + 20.0f * a;
   s.boostCmdKpa = d.boostCmdIdle + 160.0f * a * x + 20.0f * a;
   s.mapKpa = d.mapIdle + (s.boostActKpa - d.boostActIdle);
+  // Exhaust manifold pressure runs above boost under load; the
+  // +15 kPa sensor skew rides on top at every operating point.
+  s.ebpKpa = s.mapKpa + 18.0f + 90.0f * a * x + (in.ebpSkew ? 15.0f : 0.0f);
   s.vgtCmdPct = d.vgtCmdIdle + 20.0f * a;
   s.vgtActPct = d.vgtActIdle + 20.0f * a;
   s.egrCmdPct = d.egrIdle * (1.0f - a);

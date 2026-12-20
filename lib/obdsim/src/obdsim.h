@@ -74,6 +74,7 @@ struct LiveState {
   float oilC = 20, injTimingDeg = 0, fuelRateLph = 0, torqueDemandPct = 0, torqueActualPct = 0;
   float railCmdKpa = 0, railActKpa = 0, railTempC = 20, railBKpa = 0;
   float boostCmdKpa = 100, boostActKpa = 100, vgtCmdPct = 0, vgtActPct = 0;
+  float ebpKpa = 100;   // exhaust back pressure, PID 73 (Sierra)
   float egrCmdPct = 0, egrActPct = 0, egrTempC[2] = {20, 20};
   float iatSensC[3] = {20, 20, 20}, cacC[2] = {20, 20}, egtC[4] = {20, 20, 20, 20};
   float dpfDeltaKpa = 0, noxPpm[2] = {0, 0}, reagentPct = 0, reagentRateLph = 0;
@@ -147,6 +148,7 @@ enum class Effect : uint8_t {
   KamLost,         // keep-alive memory lost: LTFT reads 0
   LeanUnderboost,  // lean both banks + underboost: trims driven up, stalls at idle
   CamSensorFault,  // P0340: CCM incomplete, long crank (5 s)
+  EbpSkew,         // P0471: EBP reads +15 kPa, fails KOEO correlation
 };
 
 enum class PermClear : uint8_t { DriveCycle, KeyCycle };

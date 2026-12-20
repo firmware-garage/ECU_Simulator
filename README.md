@@ -36,6 +36,13 @@ monitor incomplete. P1000 clears, and the monitors complete, only
 after a completed drive cycle with no fault toggles active; any
 toggle change or another code clear restarts that drive cycle.
 
+The Sierra serves exhaust pressure on PID 73 (not in the original
+capture; GM shows the sensor in the L5P ECM pinout) and carries a
+P0471 fault toggle that skews EBP +15 kPa. At key-on, MAP, BARO,
+boost, and EBP should all read atmosphere, so the skew fails the
+KOEO correlation check before cranking, the same test from the old
+International 7.3L performance diag sheet.
+
 Every profile value is marked **MEASURED** (read off the car) or
 **INFERRED** (chosen, or derived by a stated rule). CALID and CVN are
 **PLACEHOLDER** on all three until Mode 09 is captured.
@@ -55,7 +62,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 630 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 645 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.

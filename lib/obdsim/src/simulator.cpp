@@ -190,6 +190,7 @@ bool Simulator::loadProfile(uint8_t slot, uint32_t nowMs) {
   in.purgeFault = effectActive(Effect::PurgeOpen);
   in.kamLost = effectActive(Effect::KamLost);
   in.leanFault = effectActive(Effect::LeanUnderboost);
+  in.ebpSkew = effectActive(Effect::EbpSkew);
   // run the model a few seconds so filtered values settle on the idle capture
   for (int i = 0; i < 300; i++) stepModel(s_, m_, *p, in, 0.05f);
   if (s_.running && !c.catFixed) s_.catC[0] = s_.catC[1] = c.catIdleC;   // a warm car's cat is already hot
@@ -587,6 +588,7 @@ void Simulator::tick(uint32_t nowMs) {
   in.purgeFault = effectActive(Effect::PurgeOpen);
   in.kamLost = effectActive(Effect::KamLost);
   in.leanFault = effectActive(Effect::LeanUnderboost);
+  in.ebpSkew = effectActive(Effect::EbpSkew);
   in.stallWarn = stallWarn_;
   in.keyOnSec = keyOnSec_;
   in.runSec = startSec_;

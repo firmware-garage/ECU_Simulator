@@ -316,6 +316,25 @@ static void testSierra() {
   CHECK(hasCode(codes(t, 7, 0x7E8), P(0x1339)) && codes(t, 3, 0x7E8).empty(), "P1339 pending");
   sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(2500);
   CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1339)), "P1339 confirmed");
+  // P0471 EBP skew: KOEO correlation fails by +15 kPa (Dec 19, 2026)
+  sim.setFault(3, true);
+  sim.stall(); t.advance(200);
+  auto ebp = t.one(0x7E0, {1, 0x73}, 0x7E8);
+  auto map = t.one(0x7E0, {1, 0x0B}, 0x7E8);
+  auto baro = t.one(0x7E0, {1, 0x33}, 0x7E8);
+  CHECK(ebp.size() == 7 && map.size() == 3 && baro.size() == 3, "EBP/MAP/BARO served");
+  if (ebp.size() == 7 && map.size() == 3 && baro.size() == 3) {
+    float ebpKpa = ((ebp[3] << 8) | ebp[4]) / 100.0f;
+    float mapKpa = map[2] * 430.0f / 255.0f;   // Sierra PID 4F MAP scaling
+    CHECK(mapKpa > baro[2] - 2 && mapKpa < baro[2] + 2, "MAP == BARO at KOEO: %.1f vs %d", mapKpa, baro[2]);
+    CHECK(ebpKpa > baro[2] + 14 && ebpKpa < baro[2] + 16,
+          "EBP skewed +15 at KOEO: %.1f vs baro %d", ebpKpa, baro[2]);
+  }
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(2500);
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0471)), "P0471 pending after key-on check");
+  sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(2500);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0471)), "P0471 confirmed second key cycle");
+  sim.setFault(3, false);
   // Key off: silent
   sim.setKey(false, t.ms); t.advance(100);
   CHECK(t.req(0x7DF, {0x01, 0x00}).empty(), "key off silent");
