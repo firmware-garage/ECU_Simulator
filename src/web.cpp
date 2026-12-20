@@ -22,12 +22,18 @@
 // box. The trade-off is the phone thinks it has internet through the
 // box, so other apps will stall while it is connected. That is the
 // right trade for an instructor phone during a lesson.
+//
+// Onboard RGB LED: access-point client indicator. Amber blink while
+// the AP is up with nobody joined, solid green while at least one
+// client is connected. See PIN_RGB_LED_A/B in pins.h for why both
+// candidate data pins are driven.
 #include <Arduino.h>
 #include <DNSServer.h>
 #include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
 
+#include "pins.h"
 #include "shared.h"
 
 #if __has_include("secrets.h")
@@ -348,8 +354,32 @@ void webBegin() {
   diagLogf("AP %s  http://%s/\n", ssid, WiFi.softAPIP().toString().c_str());
 }
 
+// Access-point client indicator on the onboard RGB LED. Polled from
+// webLoop, written only when the displayed state changes so the LED
+// data line is not being hammered. Dim values: this LED is bright and
+// it sits inside a closed box most of the time.
+static void updateApLed() {
+  static uint32_t lastPoll = 0;
+  static int lastState = -1;
+  uint32_t now = millis();
+  if (now - lastPoll < 250) return;
+  lastPoll = now;
+  int clients = WiFi.softAPgetStationNum();
+  // 0 = nobody joined, amber blink 1 s on / 1 s off; 1 = joined, solid
+  // green. The blink phases are separate states so the write happens
+  // on each phase change.
+  int state = clients > 0 ? 2 : ((now / 1000) % 2 == 0 ? 0 : 1);
+  if (state == lastState) return;
+  lastState = state;
+  uint8_t r = state == 0 ? 24 : 0;
+  uint8_t g = state == 0 ? 12 : state == 2 ? 24 : 0;
+  neopixelWrite(PIN_RGB_LED_A, r, g, 0);
+  neopixelWrite(PIN_RGB_LED_B, r, g, 0);
+}
+
 void webLoop() {
   dns.processNextRequest();
   server.handleClient();
+  updateApLed();
   delay(2);
 }

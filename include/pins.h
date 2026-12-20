@@ -65,3 +65,15 @@ constexpr uint8_t PIN_DLC16 = 17;
 constexpr uint8_t PIN_CEL = 18;
 
 constexpr uint8_t LCD_ADDR = 0x27;  // try 0x3F if the screen stays blank
+
+// Onboard addressable RGB LED, used as the access-point client
+// indicator (amber blink = AP up, nobody joined; solid green = a
+// client is connected). DevKitC-1 revisions disagree on the data pin:
+// v1.1 uses GPIO 38, the initial version and most clones use GPIO 48.
+// Neither pin is used by anything else in this build, so the firmware
+// drives both with the same data and whichever one the board wired to
+// the LED lights it. Left undriven, the floating data input picks up
+// bus noise and the LED freelances green flashes during CAN traffic
+// (observed Dec 20, 2026), which is what prompted giving it a real job.
+constexpr uint8_t PIN_RGB_LED_A = 38;
+constexpr uint8_t PIN_RGB_LED_B = 48;
