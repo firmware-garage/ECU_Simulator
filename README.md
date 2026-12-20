@@ -91,6 +91,15 @@ about no internet, and turn off Switch to mobile data automatically /
 Adaptive connectivity / Intelligent Wi-Fi switch-to-better-network
 options on that phone.
 
+Onboard RGB LED: the DevKitC-1's addressable LED beside the red power
+LED is the access-point client indicator. Amber blink means the AP is
+up and nobody has joined; solid green means at least one client (the
+instructor phone or laptop) is connected. Board revisions disagree on
+the LED data pin (GPIO 38 on v1.1, GPIO 48 on the initial version and
+most clones), so the firmware drives both, neither being used for
+anything else. Undriven, that LED's floating data input picks up CAN
+bus noise and flashes green on its own during live data.
+
 ## Pins (DevKitC-1 N16R8, default)
 
 | Function | GPIO |
