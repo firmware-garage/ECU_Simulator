@@ -49,14 +49,14 @@ static const uint8_t kTcmPids[] = {0x01, 0x05, 0x0C, 0x0D, 0x42};
 // and fuel-system MID 81/82 TID 84/85 fail past their limits while
 // the lean fault is on. UASID scalings are best-effort inferred; the
 // value/limit margins are the chart's either way. Supported-MID
-// bitmasks derive from this table and match the chart photos Greg
-// sent Dec 20, 2026: CC000001 / C0000C79 / CC000001 / 00009001 /
-// C0000001 / FE000000, with the thermostat at MID 74 (Greg Dec 20,
-// 2026: the chart's A8 reported as cylinder 7 misfire on the Autel,
-// since A2-AD are per-cylinder misfire; 74/80 is thermostat, value
-// 195 degF, limits 174..235). An earlier transcription shifted VVT
-// 35/36 to B1/B2 and boost 71 to B0, which the Autel dutifully
-// reported as particulate-matter-filter monitors.
+// bitmasks derive from this table: CC000001 / C0000C79 / CC000001 /
+// 00000001 / F0000001 / FE000000. MID corrections after Greg's Autel
+// screenshots Dec 20, 2026: boost at standardized 85 (chart said 71,
+// secondary air), VVT at 35/36 (an earlier transcription had B1/B2,
+// which the Autel reported as particulate-matter-filter monitors),
+// and no thermostat record - it has no standardized MID (A8 read as
+// cylinder 7 misfire, 74 as secondary air, E1 as DPF delta
+// pressure), so it waits on Greg finding the real Ford ID.
 static const Mode06Test kM06[] = {
     {0x01, 0x80, 0x84, 230, 65286, 250},  // 0.23 mA, limits -0.25..0.25
     {0x01, 0x81, 0x0F, 285, 10, 300},  // heater current 2.85 A, limits 0.10..3.00
@@ -194,6 +194,8 @@ const Profile kRaptor = {
     15.0f, 85.0f,            // EVAP monitor fuel window
     10.0f,                   // pedal drifts back to 10%, not zero (Greg, Dec 19)
     true,                    // VSS ramps rpm up too (restored Dec 19)
+    0.9f,                    // normal crank
+    true,                    // Mode 04 sets P1000 until drive cycle completes (Ford)
 };
 
 }  // namespace obdsim

@@ -467,6 +467,34 @@ static void testRaptor() {
   auto lt1c = t.one(0x7E0, {1, 0x07}, 0x7E8);
   CHECK(lt1c.size() == 3 && lt1c[2] < 140, "LTFT normal after repair, raw %d",
         lt1c.size() == 3 ? lt1c[2] : -1);
+  // Two-trip + P1000 (Greg, Dec 20, 2026): clear sets P1000, MIL
+  // off, monitors incomplete. Lean fault back on with true two-trip
+  // timing: first trip pending only, second trip confirmed +
+  // permanent + MIL. Repair, clear, clean drive cycle: P1000 gone.
+  t.one(0x7DF, {0x04}, 0x7E8);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1000)), "raptor P1000 after clear");
+  auto rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && !(rp1[2] & 0x80) && rp1[5] != 0,
+        "raptor MIL off, monitors incomplete after clear %s", hex(rp1).c_str());
+  sim.settings.quickTrips = false;
+  sim.setFault(1, true); sim.setApp(80, t.ms, true); t.advance(6000);
+  CHECK(hasCode(codes(t, 7, 0x7E8), P(0x0171)), "trip 1: P0171 pending");
+  CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x0171)), "trip 1: not confirmed yet");
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && !(rp1[2] & 0x80), "trip 1: MIL still off");
+  sim.stall(); t.advance(100); sim.start(t.ms); t.advance(7000);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0171)), "trip 2: P0171 confirmed");
+  CHECK(hasCode(codes(t, 0x0A, 0x7E8), P(0x0171)), "trip 2: P0171 permanent");
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && (rp1[2] & 0x80), "trip 2: MIL on with confirmed");
+  sim.setFault(1, false); sim.setApp(10, t.ms, true);
+  t.one(0x7DF, {0x04}, 0x7E8);
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1000)), "raptor P1000 resets on repair clear");
+  sim.setEct(90); sim.setFuel(50); sim.setVss(60); sim.settings.driveCycleSec = 60;
+  t.advance(65000);
+  CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x1000)), "raptor P1000 clears after clean drive cycle");
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && rp1[5] == 0, "raptor monitors complete %s", hex(rp1).c_str());
 }
 
 static void testIsoTpBlock() {
