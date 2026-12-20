@@ -511,18 +511,20 @@ void Simulator::updateMonitors(float dt) {
     if (blockCcm && i == 0) m.incB |= 0x04;
     else m.incB &= ~0x04;
   }
-  // P1000: a completed drive cycle with no fault toggles active
-  // completes every ECM monitor and clears the code. Time only
-  // accumulates while no toggle is on, and any toggle change or
-  // code clear restarts the count.
+  // P1000: clears only after a completed drive cycle with no fault
+  // toggles active AND every supported ECM monitor actually
+  // complete. Time alone is not enough: driving at 10% fuel holds
+  // EVAP incomplete, so P1000 stays until fuel is in the 15-85%
+  // window and the EVAP monitor runs (Greg, Dec 20, 2026). Time
+  // only accumulates while no toggle is on, and any toggle change
+  // or code clear restarts the count.
   if (p_->p1000OnClear && mod_[0].confirmed.has(P(0x1000))) {
     if (!anyFault) p1000Sec_ += dt;
-    if (!anyFault && p1000Sec_ >= len) {
+    bool monitorsComplete = (mod_[0].incB & 0x07) == 0 &&
+                            (mod_[0].incD & p_->modules[0].monCSupported) == 0;
+    if (!anyFault && p1000Sec_ >= len && monitorsComplete) {
       mod_[0].confirmed.remove(P(0x1000));
       mod_[0].pending.remove(P(0x1000));
-      mod_[0].incB = 0;
-      // EVAP still needs its fuel window / no EVAP code, even here.
-      mod_[0].incD = evapOk ? 0 : (uint8_t)(0x04 & p_->modules[0].monCSupported);
       p1000Sec_ = 0;
     }
   }

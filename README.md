@@ -44,7 +44,10 @@ Monitors stage in a realistic order rather than completing at once,
 and a code stored at least as pending blocks its own monitor:
 P0299 holds CCM and catalyst incomplete, P0171/P0174 hold fuel
 system and catalyst. EVAP additionally needs fuel between 15% and
-85% and no EVAP code pending or confirmed.
+85% and no EVAP code pending or confirmed. P1000 does not clear on
+elapsed drive time alone; it stays until every supported monitor
+has actually completed, so driving below 15% fuel holds both the
+EVAP monitor and P1000.
 
 The Sierra serves exhaust pressure on PID 73 (not in the original
 capture; GM shows the sensor in the L5P ECM pinout) and carries a
@@ -72,7 +75,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 787 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 793 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.

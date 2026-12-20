@@ -514,13 +514,16 @@ static void testRaptor() {
   rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
   CHECK(rp1.size() == 6 && (rp1[3] & 0x20), "lean blocks fuel system %s", hex(rp1).c_str());
   CHECK(rp1.size() == 6 && (rp1[5] & 0x01), "lean blocks catalyst");
-  sim.setFault(1, false); sim.setFuel(90);
+  sim.setFault(1, false); sim.setFuel(10);
   t.one(0x7DF, {0x04}, 0x7E8); t.advance(65000);
   rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
-  CHECK(rp1.size() == 6 && (rp1[5] & 0x04), "EVAP held incomplete at 90%% fuel");
+  CHECK(rp1.size() == 6 && (rp1[5] & 0x04), "EVAP held incomplete at 10%% fuel");
+  CHECK(hasCode(codes(t, 3, 0x7E8), P(0x1000)),
+        "P1000 stays while EVAP incomplete, time alone does not clear it");
   sim.setFuel(50); t.advance(10000);
   rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
   CHECK(rp1.size() == 6 && !(rp1[5] & 0x04), "EVAP completes once fuel in 15-85%%");
+  CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x1000)), "P1000 clears once monitors complete");
 }
 
 static void testIsoTpBlock() {
