@@ -528,27 +528,65 @@ void Simulator::updateMonitors(float dt) {
       p1000Sec_ = 0;
     }
   }
-  if (permSec_ >= len) {
-    permSec_ = 0;
+  // Permanent-code check at each full drive cycle, and also the
+  // moment every ECM monitor completes, so a code whose monitor was
+  // held (EVAP at low fuel) erases as soon as that monitor runs
+  // instead of waiting out another whole cycle.
+  bool allComplete = (mod_[0].incB & 0x07) == 0 &&
+                     (mod_[0].incD & p_->modules[0].monCSupported) == 0;
+  if (permSec_ >= len || allComplete) {
+    if (permSec_ >= len) permSec_ = 0;
     permanentCheck();
   }
 }
 
-// A full passing drive cycle: permanent codes whose fault is gone are
-// erased. If the confirmed code is still stored (nobody cleared it), the ECM
-// turns the MIL off but keeps the code as history - the "code stored, no
-// light" situation students meet on real cars. (Real ECMs want three good
-// trips for the MIL and 40 warm-ups to forget the code; compressed here.)
+// Per-code permanent erasure gating (Greg, Dec 20, 2026): a
+// permanent code erases only once the monitor that owns it has
+// actually run and completed, not on elapsed drive time alone.
+// P0299 waits for CCM + catalyst, lean codes for fuel system +
+// catalyst, EVAP codes for EVAP; anything unmapped waits for CCM,
+// the continuous monitor. An unrelated incomplete monitor does not
+// hold up an erasure.
+bool Simulator::codeMonitorsComplete(uint8_t mi, uint16_t code) const {
+  const ModuleRt& m = mod_[mi];
+  auto bDone = [&](uint8_t bit) { return (m.incB & bit) == 0; };
+  auto dDone = [&](uint8_t bit) {
+    return (p_->modules[mi].monCSupported & bit) == 0 || (m.incD & bit) == 0;
+  };
+  if ((code & 0xC000) != 0) return bDone(0x04);   // U/B/C: CCM ran
+  uint16_t n = code & 0x3FFF;
+  if (n == 0x0299 || n == 0x0234) return bDone(0x04) && dDone(0x01);
+  if (n == 0x0171 || n == 0x0172 || n == 0x0174 || n == 0x0175)
+    return bDone(0x02) && dDone(0x01);
+  if (n >= 0x0300 && n <= 0x0312) return bDone(0x01);
+  if (n == 0x0420 || n == 0x0430) return dDone(0x01);
+  if ((n >= 0x0440 && n <= 0x0457) || n == 0x0496 || n == 0x0497) return dDone(0x04);
+  if (n >= 0x0400 && n <= 0x0409) return dDone(0x80);
+  if (n >= 0x0130 && n <= 0x0167) return dDone(0x20);
+  if ((n >= 0x0030 && n <= 0x0038) || (n >= 0x0050 && n <= 0x0058)) return dDone(0x40);
+  return bDone(0x04);
+}
+
+// A passing drive cycle: permanent codes whose fault is gone AND
+// whose own monitor completed are erased. If the confirmed code is
+// still stored (nobody cleared it), the ECM turns the MIL off under
+// the same gating but keeps the code as history - the "code stored,
+// no light" situation students meet on real cars. (Real ECMs want
+// three good trips for the MIL and 40 warm-ups to forget the code;
+// compressed here.)
 void Simulator::permanentCheck() {
   for (uint8_t i = 0; i < p_->nModules; i++) {
     ModuleRt& m = mod_[i];
     for (int k = m.permanent.n - 1; k >= 0; k--) {
       uint16_t c = m.permanent.e[k].code;
       if (m.permanent.e[k].pc != PermClear::DriveCycle || ownerActive(i, c)) continue;
+      if (!codeMonitorsComplete(i, c)) continue;
       m.permanent.remove(c);
     }
     for (uint8_t k = 0; k < m.confirmed.n; k++)
-      if (!ownerActive(i, m.confirmed.e[k].code)) m.confirmed.e[k].mil = false;
+      if (!ownerActive(i, m.confirmed.e[k].code) &&
+          codeMonitorsComplete(i, m.confirmed.e[k].code))
+        m.confirmed.e[k].mil = false;
   }
 }
 

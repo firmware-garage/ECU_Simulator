@@ -180,6 +180,7 @@ class Simulator {
   void onKeyOn();
   void updateMonitors(float dt);
   void permanentCheck();
+  bool codeMonitorsComplete(uint8_t mi, uint16_t code) const;
   bool effectActive(Effect e) const;
   void buildScript();
   void recordFrame(const LiveState& s);

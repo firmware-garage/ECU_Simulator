@@ -524,6 +524,27 @@ static void testRaptor() {
   rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
   CHECK(rp1.size() == 6 && !(rp1[5] & 0x04), "EVAP completes once fuel in 15-85%%");
   CHECK(!hasCode(codes(t, 3, 0x7E8), P(0x1000)), "P1000 clears once monitors complete");
+  // Per-code permanent gating (Greg, Dec 20, 2026): P0299 repaired
+  // but lean fault still on holds catalyst incomplete, so permanent
+  // P0299 must NOT erase on drive time alone. Repair lean, clear,
+  // drive: monitors complete and both permanents erase.
+  sim.settings.quickTrips = true;
+  sim.setFault(0, true); sim.setFault(1, true); sim.setApp(80, t.ms, true);
+  t.advance(11000);
+  CHECK(hasCode(codes(t, 0x0A, 0x7E8), P(0x0299)), "permanent P0299 set again");
+  t.one(0x7DF, {0x04}, 0x7E8);
+  sim.setFault(0, false);   // P0299 repaired, lean still on
+  t.advance(71000);
+  rp1 = t.one(0x7DF, {1, 1}, 0x7E8);
+  CHECK(rp1.size() == 6 && (rp1[5] & 0x01), "catalyst still incomplete, lean on");
+  CHECK(hasCode(codes(t, 0x0A, 0x7E8), P(0x0299)),
+        "permanent P0299 held: its catalyst monitor never completed");
+  sim.setFault(1, false); sim.setApp(10, t.ms, true);
+  t.one(0x7DF, {0x04}, 0x7E8); t.advance(65000);
+  CHECK(!hasCode(codes(t, 0x0A, 0x7E8), P(0x0299)),
+        "permanent P0299 erases once CCM + catalyst complete");
+  CHECK(!hasCode(codes(t, 0x0A, 0x7E8), P(0x0171)),
+        "permanent P0171 erases once fuel + catalyst complete");
 }
 
 static void testIsoTpBlock() {
