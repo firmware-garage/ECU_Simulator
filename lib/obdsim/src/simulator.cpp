@@ -568,12 +568,11 @@ bool Simulator::codeMonitorsComplete(uint8_t mi, uint16_t code) const {
 }
 
 // A passing drive cycle: permanent codes whose fault is gone AND
-// whose own monitor completed are erased. If the confirmed code is
-// still stored (nobody cleared it), the ECM turns the MIL off under
-// the same gating but keeps the code as history - the "code stored,
-// no light" situation students meet on real cars. (Real ECMs want
-// three good trips for the MIL and 40 warm-ups to forget the code;
-// compressed here.)
+// whose own monitor completed are erased. Confirmed codes and the
+// MIL are NOT self-cleared here: MIL off goes with a scan-tool
+// clear (Greg, Dec 20, 2026). A repaired fault left uncleared keeps
+// its confirmed code and light; Ford's roughly 80-drive-cycle
+// self-clear is not worth modeling in a scan-tool trainer.
 void Simulator::permanentCheck() {
   for (uint8_t i = 0; i < p_->nModules; i++) {
     ModuleRt& m = mod_[i];
@@ -583,10 +582,6 @@ void Simulator::permanentCheck() {
       if (!codeMonitorsComplete(i, c)) continue;
       m.permanent.remove(c);
     }
-    for (uint8_t k = 0; k < m.confirmed.n; k++)
-      if (!ownerActive(i, m.confirmed.e[k].code) &&
-          codeMonitorsComplete(i, m.confirmed.e[k].code))
-        m.confirmed.e[k].mil = false;
   }
 }
 
