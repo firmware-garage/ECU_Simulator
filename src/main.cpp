@@ -70,6 +70,8 @@ static uint32_t g_lastRxId = 0;
 static uint8_t g_lastRxDlc = 0;
 static bool g_lastRxExtd = false, g_lastRxRtr = false;
 static uint8_t g_lastRxData[8] = {};
+static uint32_t g_last08Id = 0; static uint8_t g_last08Dlc = 0;
+static uint8_t g_last08Data[8] = {};   // last Mode 08 request (Dec 22, 2026)
 static int32_t g_twaiStartErr = -1;      // esp_err_t of last attempt; -1 = not attempted yet
 static uint32_t g_twaiAttempts = 0;
 
@@ -202,6 +204,7 @@ static void handleCmd(const Cmd& c, uint32_t now) {
     case CmdType::Fuel: g_sim.setFuel(c.f); break;
     case CmdType::Ambient: g_sim.setAmbient(c.f); break;
     case CmdType::Fault: g_sim.setFault((uint8_t)c.a, c.b != 0); break;
+    case CmdType::Regen: g_sim.requestRegen(); break;
     case CmdType::Clear: g_sim.clearCodes(c.a == 255 ? -1 : c.a); break;
     case CmdType::GlitchMode: g_sim.setGlitchMode((GlitchMode)c.a, now); break;
     case CmdType::GlitchPlay: g_sim.glitchPlay(c.a != 0); break;
@@ -275,6 +278,8 @@ static void publishStatus() {
   s.lastRxId = g_lastRxId; s.lastRxDlc = g_lastRxDlc;
   s.lastRxExtd = g_lastRxExtd; s.lastRxRtr = g_lastRxRtr;
   memcpy(s.lastRxData, g_lastRxData, sizeof s.lastRxData);
+  s.last08Id = g_last08Id; s.last08Dlc = g_last08Dlc;
+  memcpy(s.last08Data, g_last08Data, sizeof s.last08Data);
   s.twaiRunning = g_twaiRunning;
   s.twaiStartErr = g_twaiStartErr;
   s.twaiAttempts = g_twaiAttempts;
@@ -316,6 +321,13 @@ static void canTask(void*) {
       g_lastRxRtr = m.rtr;
       memset(g_lastRxData, 0, sizeof g_lastRxData);
       memcpy(g_lastRxData, m.data, min<uint8_t>(8, m.data_length_code));
+      if (m.data_length_code >= 2 && m.data[1] == 0x08) {
+        g_last08Id = m.identifier; g_last08Dlc = m.data_length_code;
+        memset(g_last08Data, 0, sizeof g_last08Data);
+        memcpy(g_last08Data, m.data, min<uint8_t>(8, m.data_length_code));
+        diagLogf("[CAN] Mode 08 request id %lX data %02X %02X %02X %02X\n",
+                 (unsigned long)m.identifier, m.data[0], m.data[1], m.data[2], m.data[3]);
+      }
       if (g_rxAll <= 20 || idChanged) {
         diagLogf("[CAN] rxAll %lu id %s%lX dlc %u data %02X %02X %02X %02X %02X %02X %02X %02X\n",
                       (unsigned long)g_rxAll, m.extd ? "ext " : "", (unsigned long)m.identifier,

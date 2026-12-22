@@ -30,6 +30,7 @@ enum class CmdType : uint8_t {
   GlitchStep,     // a = +1 / -1 (as int8)
   GlitchSeek,     // a = frame index
   Setting,        // a = which, f = value
+  Regen,          // instructor-page service regen request
 };
 
 enum SettingId : uint8_t { SET_DRIVE_CYCLE = 0, SET_QUICK_TRIPS, SET_KEYOFF_SILENT, SET_PIN16_OFF, SET_GLITCH_RATE };
@@ -87,6 +88,7 @@ struct Status {
   uint8_t lastRxDlc;
   bool lastRxExtd, lastRxRtr;
   uint8_t lastRxData[8];
+  uint32_t last08Id; uint8_t last08Dlc; uint8_t last08Data[8];  // last Mode 08 request seen
   bool twaiRunning;             // driver installed and started, per firmware
   int32_t twaiStartErr;         // esp_err_t of last twaiStart attempt; 0 = ESP_OK, -1 = not attempted yet
   uint32_t twaiAttempts;        // twaiStart attempts since boot, including retries

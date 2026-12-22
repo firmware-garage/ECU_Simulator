@@ -1050,6 +1050,20 @@ uint16_t Simulator::buildDtcReply(uint8_t sid, const CodeList& l, uint8_t* o) co
   return 2 + 2 * l.n;
 }
 
+bool Simulator::requestRegen() {
+  if (!p_ || !p_->diesel || regenLeft_ > 0) return regenLeft_ > 0;
+  // Enable criteria (Greg, Dec 22, 2026): engine running at operating
+  // temperature, vehicle stopped, pedal released, and no P0471 pending
+  // or current - a skewed exhaust-pressure sensor cannot be trusted
+  // to judge the filter.
+  bool p0471 = mod_[0].pending.has(P(0x0471)) || mod_[0].confirmed.has(P(0x0471));
+  if (!s_.running || ectKnob_ < 70.0f || vssKnob_ > 0.0f ||
+      appKnob_ > 0.0f || p0471) return false;
+  regenLeft_ = 60.0f;
+  regenDone_ = false;
+  return true;
+}
+
 uint16_t Simulator::handleRequest(uint8_t mi, const uint8_t* rq, uint8_t len, bool functional, uint8_t* o) {
   const ModuleDef& m = p_->modules[mi];
   ModuleRt& mr = mod_[mi];
@@ -1160,18 +1174,10 @@ uint16_t Simulator::handleRequest(uint8_t mi, const uint8_t* rq, uint8_t len, bo
         o[0] = 0x48; o[1] = 0x02; o[2] = 0x00;   // complete
         return 3;
       }
-      // Enable criteria (Greg, Dec 22, 2026): engine running at
-      // operating temperature, vehicle stopped, pedal released, and
-      // no P0471 pending or current - a skewed exhaust-pressure
-      // sensor cannot be trusted to judge the filter.
-      bool p0471 = mr.pending.has(P(0x0471)) || mr.confirmed.has(P(0x0471));
-      if (!s_.running || ectKnob_ < 70.0f || vssKnob_ > 0.0f ||
-          appKnob_ > 0.0f || p0471) {
+      if (!requestRegen()) {
         o[0] = 0x7F; o[1] = 0x08; o[2] = 0x22;   // conditionsNotCorrect
         return 3;
       }
-      regenLeft_ = 60.0f;
-      regenDone_ = false;
       o[0] = 0x48; o[1] = 0x02; o[2] = 0x01;   // test proceeding
       return 3;
     }

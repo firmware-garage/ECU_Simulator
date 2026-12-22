@@ -28,7 +28,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:3px 5px;b
 <main>
 <section><h2>Operator</h2>
 <div class="row"><button id="bkey" onclick="cmd('key',S.keyOn?0:1)">Key</button>
-<button onclick="cmd('start')">Start</button><button onclick="cmd('stall')">Stall</button></div>
+<button onclick="cmd('start')">Start</button><button onclick="cmd('stall')">Stall</button><button onclick="cmd('regen')">Service regen (diesel)</button></div>
 <label>Accelerator <span id="vapp"></span> %</label><input type="range" id="app" min="0" max="100" oninput="cmd('app',hold.checked?1:0,0,this.value)">
 <div class="row"><label><input type="checkbox" id="hold"> hold pedal (else springs back after 3 s)</label></div>
 <label>Vehicle speed <span id="vvss"></span> km/h</label><input type="range" id="vss" min="0" max="160" oninput="cmd('vss',0,0,this.value)">
@@ -101,6 +101,7 @@ function draw(){const p=P[S.slot];if(document.activeElement!=$('prof'))$('prof')
  const lastTx=B.tx?`last tx ${B.lastTxId.toString(16).toUpperCase().padStart(3,'0')} dlc ${B.lastTxDlc} data ${B.lastTxData||'-'} ${B.lastTxOk?'queued':'FAILED'}`:'last tx none yet';
  $('bus').innerHTML=`CAN rx ${B.rx} (OBD)  rxAll ${B.rxAll}  tx ${B.tx}  errors ${B.errors}${B.busOff?'  BUS OFF':''}<br>`+
   `TWAI ${B.twaiRunning?'running':'NOT RUNNING'}  state ${states[B.twaiState]||'unknown'}  startErr ${B.twaiStartErr}  attempts ${B.twaiAttempts}<br>`+
-  `TWAI counters txErr ${B.txErrCnt}  rxErr ${B.rxErrCnt}  busErr ${B.busErrCnt}  rxMissed ${B.rxMissed}  txFailed ${B.txFailed}<br>${last}<br>${lastTx}`}
+  `TWAI counters txErr ${B.txErrCnt}  rxErr ${B.rxErrCnt}  busErr ${B.busErrCnt}  rxMissed ${B.rxMissed}  txFailed ${B.txFailed}<br>${last}<br>${lastTx}<br>`+
+  (B.last08Dlc?`last Mode 08 request ${B.last08Id.toString(16).toUpperCase().padStart(3,'0')} dlc ${B.last08Dlc} data ${B.last08Data}`:'no Mode 08 request seen yet')}
 init();
 </script></body></html>)HTML";

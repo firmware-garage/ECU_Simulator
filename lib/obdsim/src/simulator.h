@@ -111,6 +111,10 @@ class Simulator {
 
   // instructor
   bool setFault(uint8_t idx, bool on);
+  // Mode 08 TID $02 service regen, also reachable from the instructor
+  // page (Autel generic Component Test only probes the EVAP test).
+  // Returns false when enable criteria are not met.
+  bool requestRegen();
   void clearCodes(int moduleIdx);   // -1 = all (what a functional Mode 04 does)
 
   // glitch demo

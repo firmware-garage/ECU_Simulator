@@ -127,6 +127,12 @@ static void handleStatus() {
     snprintf(hex, sizeof hex, "%s%02X", i ? " " : "", st.lastRxData[i]);
     strncat(lastData, hex, sizeof lastData - strlen(lastData) - 1);
   }
+  char last08Data[32] = "";
+  for (uint8_t i = 0; i < st.last08Dlc && i < 8; i++) {
+    char hex[4];
+    snprintf(hex, sizeof hex, "%s%02X", i ? " " : "", st.last08Data[i]);
+    strncat(last08Data, hex, sizeof last08Data - strlen(last08Data) - 1);
+  }
   char lastTxData[32] = "";
   for (uint8_t i = 0; i < st.lastTxDlc && i < 8; i++) {
     char hex[4];
@@ -138,7 +144,8 @@ static void handleStatus() {
            "\"twaiRunning\":%s,\"twaiState\":%u,\"twaiStartErr\":%ld,\"twaiAttempts\":%lu,"
            "\"txErrCnt\":%lu,\"rxErrCnt\":%lu,\"busErrCnt\":%lu,\"rxMissed\":%lu,\"txFailed\":%lu,"
            "\"lastId\":%lu,\"lastExtd\":%s,\"lastRtr\":%s,\"lastDlc\":%u,\"lastData\":\"%s\","
-           "\"lastTxId\":%lu,\"lastTxDlc\":%u,\"lastTxOk\":%s,\"lastTxData\":\"%s\"},",
+           "\"lastTxId\":%lu,\"lastTxDlc\":%u,\"lastTxOk\":%s,\"lastTxData\":\"%s\","
+           "\"last08Id\":%lu,\"last08Dlc\":%u,\"last08Data\":\"%s\"},",
            (unsigned long)st.rx, (unsigned long)st.tx, (unsigned long)st.busErrors,
            st.busOff ? "true" : "false", (unsigned long)st.rxAll,
            st.twaiRunning ? "true" : "false", (unsigned)st.twaiState, (long)st.twaiStartErr,
@@ -148,7 +155,8 @@ static void handleStatus() {
            (unsigned long)st.lastRxId, st.lastRxExtd ? "true" : "false",
            st.lastRxRtr ? "true" : "false", (unsigned)st.lastRxDlc, lastData,
            (unsigned long)st.lastTxId, (unsigned)st.lastTxDlc,
-           st.lastTxOk ? "true" : "false", lastTxData);
+           st.lastTxOk ? "true" : "false", lastTxData,
+           (unsigned long)st.last08Id, (unsigned)st.last08Dlc, last08Data);
   s += b;
   s += "\"modules\":[";
   for (uint8_t i = 0; i < st.nModules; i++) {
@@ -193,7 +201,7 @@ static void handleCmd() {
   float f = server.arg("f").toFloat();
   static const struct { const char* n; CmdType c; } map[] = {
       {"profile", CmdType::SelectProfile}, {"key", CmdType::Key},       {"start", CmdType::Start},
-      {"stall", CmdType::Stall},           {"app", CmdType::App},       {"vss", CmdType::Vss},
+      {"stall", CmdType::Stall}, {"regen", CmdType::Regen},           {"app", CmdType::App},       {"vss", CmdType::Vss},
       {"ect", CmdType::Ect},               {"fuel", CmdType::Fuel},     {"ambient", CmdType::Ambient},
       {"fault", CmdType::Fault},           {"clear", CmdType::Clear},   {"gmode", CmdType::GlitchMode},
       {"gplay", CmdType::GlitchPlay},      {"gstep", CmdType::GlitchStep}, {"gseek", CmdType::GlitchSeek},
