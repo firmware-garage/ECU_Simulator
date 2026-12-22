@@ -446,6 +446,7 @@ static void uiTask(void*) {
   Debounce runBtn{PIN_RUN_BTN}, profBtn{PIN_PROF_BTN};
   bool selecting = false;
   int cursor = 0;
+  uint32_t profDownSince = 0; bool profLongFired = false;
   uint32_t lastTurn = 0, lastLcd = 0, warnUntil = g_placeholderPassword ? millis() + 6000 : 0;
   float ect = NAN, app = 0, vss = 0;
   char msg[21] = "";
@@ -482,25 +483,40 @@ static void uiTask(void*) {
     d = detents(encVss);
     if (d) { vss = constrain(vss + d * 4.0f, 0.0f, 160.0f); postCmd(CmdType::Vss, 0, 0, vss); }
 
-    // Profile encoder: turn to browse, press to load
+    // Profile encoder (Greg, Dec 22, 2026): long press (800 ms) to
+    // enter the selection menu, turn to browse, long press again to
+    // confirm. Turning or short-pressing outside the menu does
+    // nothing, so a bumped knob cannot change vehicles mid-lesson.
+    // Five seconds without activity leaves the menu and reverts to
+    // the current vehicle untouched, key state and all, because the
+    // vehicle never actually changed.
     d = detents(encProf);
-    if (d) {
-      if (!selecting) { selecting = true; cursor = s.slot; }
+    if (d && selecting) {
       cursor = (cursor + d) % profileCount();
       if (cursor < 0) cursor += profileCount();
       lastTurn = now;
     }
-    if (profBtn.update(now) && profBtn.state && selecting) {
-      const Profile* p = profileAt(cursor);
-      if (p && p->enabled) {
-        if (cursor != s.slot) postCmd(CmdType::SelectProfile, cursor);
-        selecting = false;
+    profBtn.update(now);
+    if (profBtn.state && !profDownSince) { profDownSince = now; profLongFired = false; }
+    if (!profBtn.state) profDownSince = 0;
+    if (profBtn.state && profDownSince && !profLongFired &&
+        now - profDownSince >= 800) {
+      profLongFired = true;
+      if (!selecting) {
+        selecting = true; cursor = s.slot; lastTurn = now;
       } else {
-        snprintf(msg, sizeof msg, "Slot empty: capture");
-        msgUntil = now + 2000;
+        const Profile* p = profileAt(cursor);
+        if (p && p->enabled) {
+          if (cursor != s.slot) postCmd(CmdType::SelectProfile, cursor);
+          selecting = false;
+        } else {
+          snprintf(msg, sizeof msg, "Slot empty: capture");
+          msgUntil = now + 2000;
+          lastTurn = now;
+        }
       }
     }
-    if (selecting && now - lastTurn > 8000) selecting = false;
+    if (selecting && now - lastTurn > 5000) selecting = false;
 
     // Run-state LEDs: three individual LEDs, active-low (anode to
     // 3.3 V, cathode via 330 ohm to the GPIO). LOW = on, HIGH = off.
@@ -530,7 +546,7 @@ static void uiTask(void*) {
         for (int r = 0; r < 3; r++) {
           int i = (cursor - 1 + r + profileCount()) % profileCount();
           const Profile* p = profileAt(i);
-          snprintf(b, sizeof b, "%c%s", i == cursor ? '>' : ' ', p->lcdName);
+          snprintf(b, sizeof b, "%c%s", i == cursor ? (char)1 : ' ', p->lcdName);  // char 1 = solid arrowhead
           lcdLine(r + 1, b);
         }
       } else if (s.changing) {
@@ -593,6 +609,10 @@ void setup() {
   Wire.begin(PIN_SDA, PIN_SCL);
   lcd.init();
   lcd.backlight();
+  // Custom char 1: solid filled arrowhead for the vehicle-select
+  // cursor (Greg, Dec 22, 2026), replacing the '>'.
+  static uint8_t arrowhead[8] = {0x08, 0x0C, 0x0E, 0x0F, 0x0E, 0x0C, 0x08, 0x00};
+  lcd.createChar(1, arrowhead);
 
   ESP32Encoder::useInternalWeakPullResistors = puType::none;   // external 5.1k + 0.1 uF
   encProf.attachFullQuad(PIN_PROF_A, PIN_PROF_B);
