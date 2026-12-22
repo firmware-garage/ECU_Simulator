@@ -94,6 +94,7 @@ void Simulator::resetRuntime() {
   m_ = ModelCtx();
   dcSec_ = permSec_ = runAccum_ = commLossSec_ = 0;
   idleStallSec_ = 0; stallWarn_ = false; p1000Sec_ = 0;
+  sootPct_ = 72.2f; regenLeft_ = 0; regenDone_ = false;
   startSec_ = keyOnSec_ = 0;
   warmCounted_ = false;
   gcount_ = ghead_ = gidx_ = 0;
@@ -638,6 +639,20 @@ void Simulator::tick(uint32_t nowMs) {
     if (stallCond && idleStallSec_ >= 4.0f) stall();
   }
 
+  // Mode 08 DPF service regen (Sierra, Greg Dec 22, 2026): runs
+  // 60 s at 1500 rpm, soot falls 72.2% -> ~12%. Touching the pedal,
+  // rolling, or shutting the engine off aborts it where it stands.
+  if (regenLeft_ > 0) {
+    if (!s_.running || appKnob_ > 0.0f || vssKnob_ > 0.0f) {
+      regenLeft_ = 0;   // aborted, soot stays where it got to
+    } else {
+      regenLeft_ -= dt;
+      sootPct_ -= (72.2f - 12.0f) * dt / 60.0f;
+      if (sootPct_ < 12.0f) sootPct_ = 12.0f;
+      if (regenLeft_ <= 0) { regenLeft_ = 0; regenDone_ = true; }
+    }
+  }
+
   ModelIn in{};
   in.keyOn = s_.keyOn;
   in.running = s_.running;
@@ -656,6 +671,8 @@ void Simulator::tick(uint32_t nowMs) {
   in.ebpSkew = effectActive(Effect::EbpSkew);
   in.fuelPressHigh = effectActive(Effect::FuelPressHigh);
   in.stallWarn = stallWarn_;
+  in.regenActive = regenLeft_ > 0;
+  in.sootPct = sootPct_;
   in.keyOnSec = keyOnSec_;
   in.runSec = startSec_;
   stepModel(s_, m_, *p_, in, dt);
@@ -1109,13 +1126,54 @@ uint16_t Simulator::handleRequest(uint8_t mi, const uint8_t* rq, uint8_t len, bo
       for (uint8_t k = 0; k < m.nM06; k++) {
         const Mode06Test& t = m.m06[k];
         if (t.mid != mid) continue;
-        uint16_t tv = (t.failEffect != Effect::None && effectActive(t.failEffect)) ? t.failValue : t.value;
+        uint16_t tv = (t.failEffect != Effect::None && effectActive(t.failEffect)) ? t.failValue
+                      : (regenDone_ && t.regenValue != 0xFFFF) ? t.regenValue : t.value;
         uint8_t r[9] = {t.mid, t.tid, t.uasid, (uint8_t)(tv >> 8), (uint8_t)tv,
                         (uint8_t)(t.min >> 8), (uint8_t)t.min, (uint8_t)(t.max >> 8), (uint8_t)t.max};
         memcpy(o + n, r, 9);
         n += 9;
       }
       return n > 1 ? n : 0;
+    }
+    case 0x08: {   // request control of on-board system
+      // Only the Sierra ECM offers a test: TID $02, particulate
+      // filter regeneration (standardized Mode 08 test ID).
+      if (len < 2 || mi != 0 || !p_->diesel) {
+        if (functional) return 0;
+        o[0] = 0x7F; o[1] = 0x08; o[2] = 0x11;   // serviceNotSupported
+        return 3;
+      }
+      uint8_t tid = rq[1];
+      if (tid == 0x00) {   // supported-test bitmap: TID $02 only
+        o[0] = 0x48; o[1] = 0x00; o[2] = 0x40; o[3] = o[4] = o[5] = 0;
+        return 6;
+      }
+      if (tid != 0x02) {
+        o[0] = 0x7F; o[1] = 0x08; o[2] = 0x12;   // subFunctionNotSupported
+        return 3;
+      }
+      if (regenLeft_ > 0) {   // already proceeding
+        o[0] = 0x48; o[1] = 0x02; o[2] = 0x01;   // in progress
+        return 3;
+      }
+      if (regenDone_ && sootPct_ <= 12.5f) {   // test complete
+        o[0] = 0x48; o[1] = 0x02; o[2] = 0x00;   // complete
+        return 3;
+      }
+      // Enable criteria (Greg, Dec 22, 2026): engine running at
+      // operating temperature, vehicle stopped, pedal released, and
+      // no P0471 pending or current - a skewed exhaust-pressure
+      // sensor cannot be trusted to judge the filter.
+      bool p0471 = mr.pending.has(P(0x0471)) || mr.confirmed.has(P(0x0471));
+      if (!s_.running || ectKnob_ < 70.0f || vssKnob_ > 0.0f ||
+          appKnob_ > 0.0f || p0471) {
+        o[0] = 0x7F; o[1] = 0x08; o[2] = 0x22;   // conditionsNotCorrect
+        return 3;
+      }
+      regenLeft_ = 60.0f;
+      regenDone_ = false;
+      o[0] = 0x48; o[1] = 0x02; o[2] = 0x01;   // test proceeding
+      return 3;
     }
     case 0x09: {   // vehicle information
       if (len < 2) return 0;

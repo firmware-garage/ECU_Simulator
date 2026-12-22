@@ -241,8 +241,15 @@ int encodePid(uint8_t pid, const PidCtx& c, uint8_t* o) {
       return 9;
     case 0x85:  // NOx control: BC avg reagent 0.005 L/h, DE demanded, F tank %, G-J warn time
       return -1;  // tank level moves with nothing on the bench, so the profile supplies it raw
-    case 0x8B:  // aftertreatment status: profile supplies raw (fixed history values)
-      return -1;
+    case 0x8B: {  // aftertreatment status: A support, B status/type,
+                  // C regen trigger %, D-E avg min, F-G avg km (history MEASURED)
+      o[0] = 0x7F;
+      o[1] = s.regenActive ? 0x03 : 0x02;   // bit0 regen in progress, type active
+      o[2] = clampU8(rnd(s.regenTriggerPct * 255.0f / 100.0f));
+      put16(o + 3, 708);
+      put16(o + 5, 500);
+      return 7;
+    }
     default:
       return -1;
   }

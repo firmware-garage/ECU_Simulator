@@ -197,7 +197,9 @@ static void stepDiesel(LiveState& s, ModelCtx& m, const Profile& p, const ModelI
   s.appDPct = c.appDRest + (c.appDMax - c.appDRest) * a;
   s.appEPct = c.appERest + (c.appEMax - c.appERest) * a;
   s.reagentPct = d.reagentPct;
-  s.regenTriggerPct = d.regenTrigger;
+  s.regenTriggerPct = in.sootPct;
+  s.sootPct = in.sootPct;
+  s.regenActive = in.regenActive;
   s.railTempC = d.railTemp;
   s.oilC = in.ectEngine + d.oilOffsetC;
   s.fuelSys1 = s.fuelSys2 = 0;   // diesels report no PID 03
@@ -241,6 +243,7 @@ static void stepDiesel(LiveState& s, ModelCtx& m, const Profile& p, const ModelI
   float coldAdd = c.coldIdleAddRpm * clampf((60.0f - ect) / 60.0f, 0, 1);
   float target = (in.vss > 2) ? 900.0f + in.vss * 10.0f + a * 900.0f
                               : c.idleRpm + coldAdd + a * (c.maxNoLoadRpm - c.idleRpm);
+  if (in.regenActive) target = 1500.0f;   // service regen holds 1500 rpm
   target = clampf(target, c.idleRpm * 0.9f, 3300);
   m.rpmF = (m.rpmF < 300) ? target : lag(m.rpmF, target, 0.4f, dt);
   s.rpm = m.rpmF;
@@ -276,7 +279,13 @@ static void stepDiesel(LiveState& s, ModelCtx& m, const Profile& p, const ModelI
   s.iatC = in.mafIatFault ? -40.0f : s.iatSensC[0];
   s.noxPpm[0] = d.noxIdle[0] + 350.0f * a;
   s.noxPpm[1] = d.noxIdle[1] + 25.0f * a;
-  s.dpfDeltaKpa = d.dpfDeltaIdle + 7.0f * a * x;
+  // DPF delta pressure scales with soot load: high near the regen
+  // trigger, low but above zero after a service regen.
+  s.dpfDeltaKpa = (d.dpfDeltaIdle + 7.0f * a * x) * (0.5f + in.sootPct / 25.0f);
+  if (in.regenActive) {
+    // Exhaust temps climb toward regen territory (~600 C at the DPF).
+    for (int i = 0; i < 4; i++) s.egtC[i] = lag(s.egtC[i], 420.0f + 60.0f * i, 20, dt);
+  }
   s.reagentRateLph = d.reagentRate * (1.0f + 6.0f * a);
 }
 

@@ -79,6 +79,9 @@ struct LiveState {
   float iatSensC[3] = {20, 20, 20}, cacC[2] = {20, 20}, egtC[4] = {20, 20, 20, 20};
   float dpfDeltaKpa = 0, noxPpm[2] = {0, 0}, reagentPct = 0, reagentRateLph = 0;
   float iafCmdPct = 0, iafPosPct = 0, regenTriggerPct = 0;
+  bool regenActive = false;      // Mode 08 service regen running (Sierra)
+  float regenSecLeft = 0;
+  float sootPct = 72.2f;         // DPF soot load, falls during regen
   bool glowLamp = false;
 
   // bookkeeping (ECM-level, shared by every module of the car)
@@ -114,6 +117,10 @@ struct Mode06Test {
   // how a fault toggle shows up in Mode 06 as a failed monitor.
   uint16_t failValue = 0;
   Effect failEffect = Effect::None;
+  // Optional post-regen result: after a completed Mode 08 service
+  // regen the test reports regenValue instead of value (Sierra DPF
+  // story, Greg Dec 22, 2026). 0xFFFF = no regen variant.
+  uint16_t regenValue = 0xFFFF;
 };
 
 // Big diesel PIDs carry fixed per-truck data (AECD timers). Stored as the

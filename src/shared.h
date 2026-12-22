@@ -65,6 +65,7 @@ struct Status {
   float app, vss, ectKnob, fuel, ambient;
   float rpm, ect, mapKpa, mafGs, o2v, stft, loadPct, moduleV, boostKpa;
   bool diesel, glowLamp;
+  bool regenActive; float regenSecLeft, sootPct;
   uint8_t nModules;
   ModuleStatus mod[obdsim::kMaxModules];
   uint8_t nFaults;

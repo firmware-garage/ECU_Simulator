@@ -57,7 +57,18 @@ capture; GM shows the sensor in the L5P ECM pinout) and carries a
 P0471 fault toggle that skews EBP +15 kPa. At key-on, MAP, BARO,
 boost, and EBP should all read atmosphere, so the skew fails the
 KOEO correlation check before cranking, the same test from the old
-International 7.3L performance diag sheet.
+International 7.3L performance diag sheet. The Sierra also carries
+a fabricated Mode 06 table (GM IDs: PM filter monitor $B2, boost
+$85, NOx catalyst $98) and a Mode 08 TID $02 service regeneration.
+The truck loads with soot at 72.2%: DPF delta pressure reads high
+and $B2/F8 sits near its limit. The regen refuses with
+conditionsNotCorrect unless the engine is running at operating
+temperature, stopped, pedal released, and P0471 is neither pending
+nor current. Accepted, it holds 1500 rpm for 60 s (LCD shows
+REGEN with countdown and soot), exhaust temps climb, soot falls to
+about 12%, and delta pressure and the $B2 values drop to healthy,
+still above zero. Polling Mode 08 again reports in-progress, then
+complete. Touching the pedal, rolling, or shutting down aborts it.
 
 Every profile value is marked **MEASURED** (read off the car) or
 **INFERRED** (chosen, or derived by a stated rule). CALID and CVN are
@@ -78,7 +89,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 818 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 882 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.

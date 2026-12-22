@@ -48,6 +48,33 @@ static const uint8_t kEcmPids[] = {0x01, 0x04, 0x05, 0x0A, 0x0B, 0x0C, 0x0D, 0x1
 static const uint8_t kTcmPids[] = {0x01, 0x1E, 0x42};   // PTO status via PID 1E: INFERRED PID choice
 static const uint8_t kEeePids[] = {0x01, 0x42, 0x81};
 
+// Mode 06 (fabricated Dec 22, 2026 at Greg's request, IDs verified
+// against GM's Mode $06 definitions: PM filter monitor bank 1 is
+// OBDMID $B2 on GM, not the generic $B0; boost $85, NOx catalyst
+// $98). Values INFERRED/plausible, no capture. The $B2 records tell
+// the exhaust story: near-fault before a service regen, healthy
+// after (regenValue). Mode 08 TID $02 runs the regen itself.
+static const Mode06Test kM06[] = {
+    // B2/F8 DPF high differential pressure, UASID $17 = 0.01 kPa/bit
+    {0xB2, 0xF8, 0x17, 480, 0, 500, 0, Effect::None, 120},
+    // B2/F0 DPF efficiency, kPa
+    {0xB2, 0xF0, 0x17, 460, 0, 500, 0, Effect::None, 110},
+    // B2/F1 regen frequency / soot mass, UASID $36 = 0.01 g/bit
+    {0xB2, 0xF1, 0x36, 3800, 0, 4500, 0, Effect::None, 600},
+    // B2/E0,E1 post-injection temperature deviation counts, UASID $24
+    {0xB2, 0xE0, 0x24, 12, 0, 100},
+    {0xB2, 0xE1, 0x24, 9, 0, 100},
+    // B2/F7 total not-functional failure counts
+    {0xB2, 0xF7, 0x24, 3, 0, 50},
+    // 85/B3 underboost monitoring counts; 85/B7 boost slow response kPa
+    {0x85, 0xB3, 0x24, 4, 0, 100},
+    {0x85, 0xB7, 0x17, 180, 0, 400},
+    // 98/90 SCR NOx efficiency, UASID $84 signed 0.001/bit
+    {0x98, 0x90, 0x84, 920, 700, 1000},
+    // 98/91 DEF quality, same scaling
+    {0x98, 0x91, 0x84, 960, 700, 1000},
+};
+
 static const ModuleDef kModules[] = {
     {"ECM", "EngineControl", 0x7E0, 0x7E8, kEcmPids, sizeof(kEcmPids), kEcmRaw, 7,
      0x07,        // MIS FUEL CCM
@@ -55,7 +82,7 @@ static const ModuleDef kModules[] = {
      0x00, 0x41,  // stock: NMHC + PM incomplete 17 mi after a clear - INFERRED
      0x00, true, "CALID-PLACEHOLDR", 0x00000000,
      0, 0.0f, 13.923f, 12.5f, 0, 0x01,   // run voltage MEASURED; KOEO INFERRED
-     nullptr, 0},
+     kM06, sizeof(kM06) / sizeof(kM06[0])},
     {"TCM", "TransmissionCtl", 0x7E2, 0x7EA, kTcmPids, sizeof(kTcmPids), nullptr, 0,
      0x04, 0x00, 0x00, 0x00, 0x00, false, "CALID-PLACEHOLDR", 0x00000000,
      0, 0.0f, 13.886f, 12.5f, 0, 0x01, nullptr, 0},

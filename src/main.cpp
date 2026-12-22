@@ -238,6 +238,8 @@ static void publishStatus() {
   s.rpm = v.rpm; s.ect = v.ectC; s.mapKpa = v.mapKpa; s.mafGs = v.mafGs; s.o2v = v.o2v[0];
   s.stft = v.stft[0]; s.loadPct = v.loadPct; s.moduleV = v.moduleV; s.boostKpa = v.boostActKpa;
   s.diesel = p && p->diesel; s.glowLamp = v.glowLamp;
+  s.regenActive = g_sim.regenActive(); s.regenSecLeft = g_sim.regenSecLeft();
+  s.sootPct = g_sim.sootPct();
   if (p) {
     s.nModules = p->nModules;
     for (uint8_t i = 0; i < p->nModules; i++) {
@@ -544,7 +546,11 @@ static void uiTask(void*) {
         lcdLine(1, b);
         snprintf(b, sizeof b, "APP%3.0f%% VSS%4.0f km/h", s.app, s.vss);
         lcdLine(2, b);
-        if (now < msgUntil) lcdLine(3, msg);
+        if (s.regenActive) {
+          snprintf(b, sizeof b, "REGEN %3.0fs soot %3.0f%%", s.regenSecLeft, s.sootPct);
+          lcdLine(3, b);
+        }
+        else if (now < msgUntil) lcdLine(3, msg);
         else if (s.glitchMode == 2) lcdLine(3, s.glitchPlaying ? "Glitch: playing" : "Glitch: paused");
         else { codeSummary(s, b, sizeof b); lcdLine(3, b); }
       }

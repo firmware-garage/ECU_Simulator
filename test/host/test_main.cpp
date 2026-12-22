@@ -363,6 +363,48 @@ static void testSierra() {
   sim.setKey(false, t.ms); t.advance(100); sim.setKey(true, t.ms); t.advance(2500);
   CHECK(hasCode(codes(t, 3, 0x7E8), P(0x0471)), "P0471 confirmed second key cycle");
   sim.setFault(3, false);
+  // Mode 08 service regen + Mode 06 B2 story (Greg, Dec 22, 2026).
+  sim.start(t.ms); t.advance(3000);
+  CHECK(sim.live().running, "sierra running for regen test");
+  auto m06pre = t.one(0x7E0, {0x06, 0xB2}, 0x7E8);
+  CHECK(m06pre.size() == 1 + 6 * 9, "B2 records served %zu", m06pre.size());
+  // First B2 record is F8 high delta pressure: 480 = 4.80 kPa near fault.
+  CHECK(m06pre.size() > 9 && ((m06pre[4] << 8) | m06pre[5]) == 480,
+        "B2/F8 near fault before regen");
+  auto dpfPre = t.one(0x7E0, {1, 0x7A}, 0x7E8);
+  int deltaPre = dpfPre.size() == 9 ? (int16_t)((dpfPre[3] << 8) | dpfPre[4]) : 0;
+  CHECK(deltaPre > 150, "DPF delta high before regen, raw %d", deltaPre);
+  sim.setEct(40);
+  CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x7F, 0x08, 0x22}),
+        "regen refused cold: conditionsNotCorrect");
+  sim.setEct(81);
+  CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x7F, 0x08, 0x22}),
+        "regen refused with P0471 confirmed");
+  t.one(0x7DF, {0x04}, 0x7E8);   // clear P0471/P1339
+  sim.setVss(10);
+  CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x7F, 0x08, 0x22}),
+        "regen refused rolling");
+  sim.setVss(0); sim.setApp(20, t.ms, true);
+  CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x7F, 0x08, 0x22}),
+        "regen refused pedal down");
+  sim.setApp(0, t.ms, true);
+  CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x48, 0x02, 0x01}),
+        "regen proceeding");
+  t.advance(5000);
+  CHECK(sim.live().rpm > 1400 && sim.live().rpm < 1600,
+        "regen holds ~1500 rpm, got %.0f", sim.live().rpm);
+  CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x48, 0x02, 0x01}),
+        "regen still in progress on poll");
+  t.advance(60000);
+  CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x48, 0x02, 0x00}),
+        "regen complete on poll");
+  auto m06post = t.one(0x7E0, {0x06, 0xB2}, 0x7E8);
+  CHECK(m06post.size() > 9 && ((m06post[4] << 8) | m06post[5]) == 120,
+        "B2/F8 healthy after regen");
+  auto dpfPost = t.one(0x7E0, {1, 0x7A}, 0x7E8);
+  int deltaPost = dpfPost.size() == 9 ? (int16_t)((dpfPost[3] << 8) | dpfPost[4]) : 0;
+  CHECK(deltaPost > 0 && deltaPost < deltaPre,
+        "DPF delta lower but above zero after regen, raw %d vs %d", deltaPost, deltaPre);
   // Key off: silent
   sim.setKey(false, t.ms); t.advance(100);
   CHECK(t.req(0x7DF, {0x01, 0x00}).empty(), "key off silent");

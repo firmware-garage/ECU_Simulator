@@ -75,6 +75,8 @@ struct ModelIn {
   bool ebpSkew = false;   // Effect::EbpSkew active
   bool fuelPressHigh = false;   // Effect::FuelPressHigh active
   bool stallWarn = false;   // impending idle stall: rpm sagging, LEDs flicker
+  bool regenActive = false; // Mode 08 DPF service regen running
+  float sootPct = 72.2f;    // DPF soot load %
   float keyOnSec, runSec;
 };
 
@@ -138,6 +140,9 @@ class Simulator {
   float permCycleProgress() const;    // 0..1, toward the next permanent-code check
   bool cranking() const { return m_.crankLeft > 0; }
   bool stallWarning() const { return stallWarn_; }  // flicker the run LEDs
+  bool regenActive() const { return regenLeft_ > 0; }
+  float regenSecLeft() const { return regenLeft_; }
+  float sootPct() const { return sootPct_; }
   float appKnob() const { return appKnob_; }
   float ectKnob() const { return ectKnob_; }
   float vssKnob() const { return vssKnob_; }
@@ -212,6 +217,9 @@ class Simulator {
   float commLossSec_ = 0;
   float p1000Sec_ = 0;       // clean drive-cycle time toward clearing P1000
   float idleStallSec_ = 0;   // time at stall-prone idle (lean fault, APP<=10, VSS 0)
+  float sootPct_ = 72.2f;    // Sierra DPF soot load, MEASURED trigger at load
+  float regenLeft_ = 0;      // seconds left in Mode 08 service regen
+  bool regenDone_ = false;   // a service regen has completed since load
   bool stallWarn_ = false;
   uint32_t rxCount_ = 0, txCount_ = 0;
 
