@@ -333,8 +333,9 @@ void webBegin() {
   snprintf(ssid, sizeof ssid, "%s-%d", SIM_AP_SSID_PREFIX, SIM_STATION);
   WiFi.mode(WIFI_AP);
   // Each box on its own channel (1, 6, 11) so a room of them doesn't collide.
-  static const uint8_t ch[] = {1, 6, 11};
+  static const uint8_t ch[] = {11, 6, 1}; //Reorder so that station 1 is on channel 11, station 2 on channel 6, station 3 on channel 1, etc.
   WiFi.softAP(ssid, SIM_AP_PASSWORD, ch[(SIM_STATION - 1) % 3], 0, 4);
+  WiFi.setSleep(false);   // AP mode, no sleep
   WiFi.setTxPower(WIFI_POWER_8_5dBm);   // a classroom, not a parking lot; also eases the 3.3 V rail
   dns.start(53, "*", WiFi.softAPIP());
 
