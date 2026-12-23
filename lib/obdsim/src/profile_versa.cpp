@@ -131,7 +131,7 @@ const Profile kVersa = {
         0, 100, 0, 100,          // APP D/E rest (MEASURED 0) and max (INFERRED)
         {5.47f, 0}, {0, 0},      // STFT B1 (MEASURED), LTFT B1 0 after KAM loss (MEASURED)
         0.996f, 1.101f,          // commanded EQ warm (MEASURED), cold (MEASURED in FF)
-        {0.27f, 0}, false, {0, 0},   // rear O2 0.27 V (MEASURED), trim byte FF
+        {0.27f, 0}, 0.0f, false, {0, 0},   // rear O2 0.27 V (MEASURED), trim byte FF
         0.66f, 8.2f, 3.5f, 6.3f, 1.042f, {0, 0.28f, 0, 0},  // KOEO MAF, TP abs, rel, TAC, lambda, rear O2 (MEASURED)
         true,                    // KOEO timing raw FF (MEASURED)
         27.0f, 0.0f,             // IAT (MEASURED), no IAT2

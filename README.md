@@ -89,7 +89,7 @@ tools/vin_check.py  VIN obfuscation + check digit
    station number. Flashed with the placeholder, the LCD warns at boot.
 2. `pio run -t upload` (default env is `s3_n16r8`, the DevKitC-1 N16R8;
    use `-e s3_supermini` for the SuperMini).
-3. Host tests, no hardware needed: `cd test/host && make`. Currently 882 checks,
+3. Host tests, no hardware needed: `cd test/host && make`. Currently 889 checks,
    0 failed. They check captured raw bytes come back byte-for-byte (Impala rail
    0x018E, EVAP 0xFE2A, Versa PID 01 = 81 07 E5 A5 ...), ISO-TP block size and
    N_Bs timeout, the tier lifecycle, Mode 04, permanent codes, and the glitch demo.

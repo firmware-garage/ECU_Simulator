@@ -166,7 +166,7 @@ const Profile kSierra = {
         0, 0, 0, 0,
         0, 0, 9.4f, 45.0f,       // APP E rest 9.4 % (MEASURED), max INFERRED
         {0, 0}, {0, 0}, 1.0f, 1.0f,
-        {0, 0}, false, {0, 0},
+        {0, 0}, 0.0f, false, {0, 0},
         0, 0, 0, 0, 1.0f, {0, 0, 0, 0}, false,
         41.0f, 0.0f, false, 0, 0, 0, 0, 0, 0, 0,
         40.0f,

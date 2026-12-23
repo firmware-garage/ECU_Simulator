@@ -36,8 +36,8 @@ static const Mode06Test kM06[] = {
     // UASID 0x05 = 0.0000305/bit unitless ratio. Both banks are tired:
     // bank 1 at 0.68 and bank 2 at 0.71 against a 0.75 limit, close to
     // P0420/P0430 but not setting either. Higher index = weaker cat.
-    {0x21, 0x81, 0x05, 22295, 0, 24590},   // 0.680 vs 0.750 max
-    {0x22, 0x81, 0x05, 23279, 0, 24590},   // 0.710 vs 0.750 max
+    {0x21, 0x81, 0x05, 11469, 0, 24590},   // 0.350 vs 0.750 max, healthy cat
+    {0x22, 0x81, 0x05, 12452, 0, 24590},   // 0.380 vs 0.750 max, healthy cat
 };
 
 static const ModuleDef kModules[] = {
@@ -115,7 +115,7 @@ const Profile kImpala = {
         19.2f, 85.0f, 9.4f, 42.0f,// APP D 0x31 / E 0x18 rest (MEASURED); max INFERRED
         {0.0f, -3.91f}, {-7.03f, -10.16f},  // STFT B1/B2 0x80/0x7B, LTFT 0x77/0x73
         0.999f, 1.05f,            // EQ 0x7FDF (MEASURED); cold INFERRED
-        {0.095f, 0.605f}, true, {0.0f, 0.78f},  // rear O2 0x13/0x79 (FF trim), front trims 0x80/0x81
+        {0.095f, 0.605f}, 0.05f, true, {0.0f, 0.78f},  // rear O2 0x13/0x79 (FF trim), front trims 0x80/0x81
         0.0f, 17.6f, 7.8f, 10.6f, 1.0f, {0.45f, 0.095f, 0.45f, 0.605f},  // KOEO: not captured, INFERRED
         false,
         26.0f, 7.0f,              // IAT 0x42, IAT2 (PID 68 B1S2) 33 C

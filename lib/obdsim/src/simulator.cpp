@@ -643,7 +643,7 @@ void Simulator::tick(uint32_t nowMs) {
   // 60 s at 1500 rpm, soot falls 72.2% -> ~12%. Touching the pedal,
   // rolling, or shutting the engine off aborts it where it stands.
   if (regenLeft_ > 0) {
-    if (!s_.running || appKnob_ > 0.0f || vssKnob_ > 0.0f) {
+    if (!s_.running || appKnob_ > 0.0f || vssKnob_ > 0.0f || ectKnob_ < 70.0f) {
       regenLeft_ = 0;   // aborted, soot stays where it got to
     } else {
       regenLeft_ -= dt;
@@ -1057,8 +1057,10 @@ bool Simulator::requestRegen() {
   // or current - a skewed exhaust-pressure sensor cannot be trusted
   // to judge the filter.
   bool p0471 = mod_[0].pending.has(P(0x0471)) || mod_[0].confirmed.has(P(0x0471));
+  // regenDone_: soot already low, switch requests, ECM decides (fleet
+  // inhibit when no regen is needed).
   if (!s_.running || ectKnob_ < 70.0f || vssKnob_ > 0.0f ||
-      appKnob_ > 0.0f || p0471) return false;
+      appKnob_ > 0.0f || p0471 || regenDone_) return false;
   regenLeft_ = 60.0f;
   regenDone_ = false;
   return true;

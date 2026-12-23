@@ -307,12 +307,12 @@ static void testImpala() {
   CHECK(hasCode(codes(t, 3, 0x7EB), P(0x018D)), "FPCM P018D");
   CHECK(hasCode(codes(t, 3, 0x7E8), P(0x069E)), "ECM P069E");
   CHECK((t.one(0x7DF, {1, 1}, 0x7E8)[2] & 0x80) != 0, "MIL on for P069E");
-  // Mode 06 catalysts: both banks near but under the 0.75 limit
+  // Mode 06 catalysts: healthy, well under the 0.75 limit (contrast Raptor)
   auto c1 = t.one(0x7E0, {0x06, 0x21}, 0x7E8);
   auto c2 = t.one(0x7E0, {0x06, 0x22}, 0x7E8);
-  CHECK(c1.size() == 10 && ((c1[4] << 8) | c1[5]) == 22295 && ((c1[8] << 8) | c1[9]) == 24590,
-        "cat bank1 0.68/0.75");
-  CHECK(c2.size() == 10 && ((c2[4] << 8) | c2[5]) == 23279, "cat bank2 0.71/0.75");
+  CHECK(c1.size() == 10 && ((c1[4] << 8) | c1[5]) == 11469 && ((c1[8] << 8) | c1[9]) == 24590,
+        "cat bank1 0.35/0.75 healthy");
+  CHECK(c2.size() == 10 && ((c2[4] << 8) | c2[5]) == 12452, "cat bank2 0.38/0.75 healthy");
 }
 
 static void testSierra() {
@@ -398,6 +398,7 @@ static void testSierra() {
   t.advance(60000);
   CHECK(eq(t.one(0x7E0, {0x08, 0x02}, 0x7E8), {0x48, 0x02, 0x00}),
         "regen complete on poll");
+  CHECK(!sim.requestRegen(), "second regen inhibited, soot already low");
   auto m06post = t.one(0x7E0, {0x06, 0xB2}, 0x7E8);
   CHECK(m06post.size() > 9 && ((m06post[4] << 8) | m06post[5]) == 120,
         "B2/F8 healthy after regen");
@@ -467,6 +468,16 @@ static void testRaptor() {
   sim.start(t.ms); sim.setApp(50, t.ms); t.advance(6000);
   CHECK(sim.live().running, "running after pedal release");
   CHECK(sim.appKnob() == 10.0f, "APP drifted to 10, got %.0f", sim.appKnob());
+  // Lean-cooked cats: rear O2 switches in sympathy with the front
+  // (sample 3 s), Mode 06 near P0420/P0430 without setting them.
+  float rearMin = 9, rearMax = -9;
+  for (int i = 0; i < 60; i++) { t.advance(50);
+    float v = sim.served().o2v[1];
+    if (v < rearMin) rearMin = v; if (v > rearMax) rearMax = v; }
+  CHECK(rearMax - rearMin > 0.3f, "rear O2 switching, swing %.2f V", rearMax - rearMin);
+  auto rc1 = t.one(0x7E0, {0x06, 0x21}, 0x7E8);
+  CHECK(rc1.size() == 10 && ((rc1[4] << 8) | rc1[5]) == 22282,
+        "raptor cat bank1 0.68/0.75 near P0420");
   // VSS ramps rpm up too, and rolling prevents the stall even at
   // 0 APP. Stall only at 0 throttle and 0 VSS (Greg, Dec 19, 2026).
   sim.setApp(0, t.ms, true); sim.setVss(80); t.advance(6000);

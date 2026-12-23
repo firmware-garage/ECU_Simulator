@@ -466,10 +466,28 @@ static void uiTask(void*) {
     // how an engine is stalled: key off for a moment, then key on again.
     // The scan tool usually recovers after the ~1 s drop. The teacher
     // web page still has separate Key / Start / Stall controls.
-    if (runBtn.update(now) && runBtn.state) {
-      if (!s.keyOn) postCmd(CmdType::Key, 1);
-      else if (s.running || s.cranking) postCmd(CmdType::Key, 0);
-      else postCmd(CmdType::Start);
+    // Key switch acts on release (Greg, Dec 23, 2026), consistent
+    // across vehicles, so a long press can mean something else:
+    // at KOER on the diesel it is the fleet customer regen switch.
+    // Pass the enable criteria and the regen runs; fail and line 4
+    // shows REGEN CNC. Long press anywhere else does nothing.
+    static uint32_t runDownSince = 0; static bool runLongFired = false;
+    if (runBtn.update(now)) {
+      if (runBtn.state) { runDownSince = now; runLongFired = false; }
+      else if (!runLongFired) {
+        if (!s.keyOn) postCmd(CmdType::Key, 1);
+        else if (s.running || s.cranking) postCmd(CmdType::Key, 0);
+        else postCmd(CmdType::Start);
+      }
+    }
+    if (runBtn.state && runDownSince && !runLongFired &&
+        now - runDownSince >= 1000) {
+      runLongFired = true;
+      if (s.diesel && s.running) {
+        postCmd(CmdType::Regen);
+        snprintf(msg, sizeof msg, "REGEN CNC");
+        msgUntil = now + 3000;   // overridden by REGEN countdown if accepted
+      }
     }
 
     // ECT: ambient .. 93 C (200 F), 1 C per click

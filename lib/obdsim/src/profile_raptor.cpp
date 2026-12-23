@@ -68,8 +68,8 @@ static const Mode06Test kM06[] = {
     {0x06, 0x07, 0x0B, 338, 0, 350},  // 0.338 V, limits 0..0.35
     {0x06, 0x08, 0x0B, 570, 550, 1100},  // 0.57 V, limits 0.55..1.1
     {0x06, 0x82, 0x10, 430, 0, 450},  // 430 ms, limits 0..450
-    {0x21, 0x80, 0x05, 8852, 8197, 32787},  // 0.27 ratio, limits 0.25..1.0
-    {0x22, 0x80, 0x05, 8525, 8197, 32787},  // 0.26 ratio, limits 0.25..1.0
+    {0x21, 0x81, 0x05, 22282, 0, 24576},  // 0.68 vs 0.75 max: lean-cooked cat, near P0420
+    {0x22, 0x81, 0x05, 23265, 0, 24576},  // 0.71 vs 0.75 max: near P0430
     {0x3A, 0x80, 0x81, 64516, 57344, 64586},  // -1020 Pa, limits -8192..-950
     {0x3B, 0x81, 0x81, 64726, 57344, 64786},  // -810 Pa, limits -8192..-750
     {0x3C, 0x8C, 0x81, 64216, 60555, 64291},  // -1320 Pa, limits -4981..-1245
@@ -178,7 +178,7 @@ const Profile kRaptor = {
         14.0f, 92.0f, 7.0f, 46.0f,// APP D/E rest and max
         {1.0f, -1.0f}, {2.0f, 1.0f},  // healthy trims; lean fault overrides in the model
         1.0f, 1.05f,              // EQ commanded, cold
-        {0.65f, 0.70f}, false, {0.0f, 0.0f},  // rear O2 steady volts
+        {0.65f, 0.70f}, 0.70f, false, {0.0f, 0.0f},  // rear O2 steady volts
         0.0f, 14.0f, 4.0f, 6.0f, 1.35f, {0.45f, 0.65f, 0.45f, 0.70f},  // KOEO
         false,
         28.0f, 6.0f,              // IAT, IAT2 offset

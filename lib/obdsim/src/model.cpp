@@ -153,8 +153,17 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
       s.lambdaWb = (fs == 4) ? 0.88f : 1.0f;
       s.eqCmd = (fs == 1) ? c.eqCold : (fs == 4 ? 0.88f : 1.0f);
     }
-    s.o2v[1] = c.o2Rear[0];
-    s.o2v[3] = c.o2Rear[1];
+    // Rear O2: healthy cat holds it steady; a worn cat (Raptor,
+    // lean-cooked, Greg Dec 23, 2026) lets it switch in sympathy
+    // with the front, delayed and attenuated by catSwitchRatio.
+    // Damage is permanent: repairing the lean fault does not heal it.
+    if (cl && c.catSwitchRatio > 0.1f) {
+      s.o2v[1] = 0.45f + 0.38f * c.catSwitchRatio * tanhf(3.0f * sinf(m.phase - 1.1f));
+      s.o2v[3] = 0.45f + 0.38f * c.catSwitchRatio * tanhf(3.0f * sinf(m.phase + 0.2f));
+    } else {
+      s.o2v[1] = c.o2Rear[0];
+      s.o2v[3] = c.o2Rear[1];
+    }
     for (int i = 0; i < 4; i++) s.o2trimUsed[i] = false;
     if (c.o2TrimFront) {
       s.o2trimUsed[0] = s.o2trimUsed[2] = true;

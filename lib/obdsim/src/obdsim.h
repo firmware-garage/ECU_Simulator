@@ -200,7 +200,8 @@ struct Calibration {
   float idleTpAbs, idleTpRel, tpBOffset, idleTac;
   float appDRest, appDMax, appERest, appEMax;
   float stft[2], ltft[2], eqCmd, eqCold;
-  float o2Rear[2];               // B1S2, B2S2 steady volts
+  float o2Rear[2];               // B1S2, B2S2 steady volts (healthy cat)
+  float catSwitchRatio;          // rear/front switch ratio: ~0 healthy, 0.7 near P0420
   bool o2TrimFront;              // PID 14/18 byte B used (Impala MEASURED)
   float frontTrimPct[2];
   float koeoMaf, koeoTpAbs, koeoTpRel, koeoTac, koeoLambda, koeoO2[4];
