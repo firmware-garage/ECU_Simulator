@@ -137,13 +137,13 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
         s.o2v[2] = 0.45f - 0.27f * leak + (0.38f - 0.27f * leak) * sw2;
         s.stft[0] = c.stft[0] + 17.0f * leak - 2.3f * sw;
         s.stft[1] = c.stft[1] + 18.0f * leak - 2.3f * sw2;
-        s.lambdaWb = 1.0f + 0.13f * leak + 0.01f * sinf(m.phase);
+        s.lambdaWb = 1.0f + 0.13f * leak + 0.03f * sinf(m.phase);
       } else {
         s.o2v[0] = 0.45f + 0.38f * sw;
         s.o2v[2] = 0.45f + 0.38f * sw2;
         s.stft[0] = c.stft[0] - 2.3f * sw;
         s.stft[1] = c.stft[1] - 2.3f * sw2;
-        s.lambdaWb = 1.0f + 0.006f * sinf(m.phase);
+        s.lambdaWb = 1.0f + 0.025f * sinf(m.phase);  // swing for pump-current graph
       }
       s.eqCmd = c.eqCmd;
     } else {
@@ -290,7 +290,11 @@ static void stepDiesel(LiveState& s, ModelCtx& m, const Profile& p, const ModelI
   s.noxPpm[1] = d.noxIdle[1] + 25.0f * a;
   // DPF delta pressure scales with soot load: high near the regen
   // trigger, low but above zero after a service regen.
-  s.dpfDeltaKpa = (d.dpfDeltaIdle + 7.0f * a * x) * (0.5f + in.sootPct / 25.0f);
+  // During regen the pedal is released but exhaust flow is that of
+  // ~40% APP at 1500 rpm, so delta starts at that reading and ramps
+  // down as soot burns off (Greg, Dec 23, 2026).
+  float flowA = in.regenActive ? 0.4f : a;
+  s.dpfDeltaKpa = (d.dpfDeltaIdle + 7.0f * flowA * x) * (0.5f + in.sootPct / 25.0f);
   if (in.regenActive) {
     // Exhaust temps climb toward regen territory (~600 C at the DPF).
     for (int i = 0; i < 4; i++) s.egtC[i] = lag(s.egtC[i], 420.0f + 60.0f * i, 20, dt);

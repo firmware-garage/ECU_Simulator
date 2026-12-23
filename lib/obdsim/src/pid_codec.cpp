@@ -113,6 +113,13 @@ int encodePid(uint8_t pid, const PidCtx& c, uint8_t* o) {
       put16(o + 2, clampU16(rnd(s.wbVolt * 8192.0f)));
       return 4;
     }
+    case 0x34: case 0x38: {  // wide-range O2 B1S1/B2S1: AB equiv ratio, CD pump current mA
+      float lam = (pid == 0x38) ? s.lambdaWb * 1.005f : s.lambdaWb;
+      put16(o, clampU16(rnd(lam * 32768.0f)));
+      float ma = (lam - 1.0f) * 30.0f;   // LSU pump current, ~30 mA per lambda unit
+      put16(o + 2, clampU16(rnd((ma + 128.0f) * 256.0f)));
+      return 4;
+    }
     case 0x2E: o[0] = pctToByte(s.purgePct); return 1;
     case 0x2F: o[0] = pctToByte(s.fuelLevelPct); return 1;
     case 0x30: o[0] = s.warmups; return 1;

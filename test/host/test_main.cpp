@@ -475,6 +475,8 @@ static void testRaptor() {
     float v = sim.served().o2v[1];
     if (v < rearMin) rearMin = v; if (v > rearMax) rearMax = v; }
   CHECK(rearMax - rearMin > 0.3f, "rear O2 switching, swing %.2f V", rearMax - rearMin);
+  auto wb = t.one(0x7E0, {1, 0x34}, 0x7E8);
+  CHECK(wb.size() == 6, "PID 34 wideband lambda+current served");
   auto rc1 = t.one(0x7E0, {0x06, 0x21}, 0x7E8);
   CHECK(rc1.size() == 10 && ((rc1[4] << 8) | rc1[5]) == 22282,
         "raptor cat bank1 0.68/0.75 near P0420");
