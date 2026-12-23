@@ -17,7 +17,7 @@ namespace versa {
 // generated from these, so the tool sees exactly this list.
 static const uint8_t kEcmPids[] = {0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11,
                                    0x13, 0x15, 0x1C, 0x1F, 0x21, 0x24, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33,
-                                   0x3C, 0x42, 0x43, 0x44, 0x45, 0x47, 0x49, 0x4A, 0x4C, 0x4D, 0x4E, 0x51};
+                                   0x34,0x3C, 0x42, 0x43, 0x44, 0x45, 0x47, 0x49, 0x4A, 0x4C, 0x4D, 0x4E, 0x51};
 static const uint8_t kTcmPids[] = {0x01, 0x04, 0x05, 0x0C, 0x0D, 0x11, 0x1C, 0x1F, 0x21, 0x42, 0x45, 0x47};
 
 // Mode 06 MID 01 (MEASURED TIDs, all zero: O2 monitor hadn't run since the
@@ -49,12 +49,12 @@ static const ModuleDef kModules[] = {
      0xE5,        // CAT, EVAP, O2S, HTR, EGR supported (MEASURED)
      0x00, 0xA5,  // stock: byte B all complete, D = CAT EVAP O2S EGR incomplete (MEASURED 81 07 E5 A5)
      0x00,        // after Mode 04, misfire/fuel/CCM showed complete again (MEASURED)
-     true, "CALID-PLACEHOLDR", 0x00000000,   // PLACEHOLDER: Mode 09 not captured yet
+     true, "10MM SOCKET GONE", 0x00000010,   // PLACEHOLDER: Mode 09 not captured yet
      0, 0.0f, 14.400f, 12.72f, 0, 0x01,    // PID 1C: OBD II (MEASURED)
      kM06, sizeof(kM06) / sizeof(kM06[0])},
     {"TCM", "TransmissionCtl", 0x7E1, 0x7E9, kTcmPids, sizeof(kTcmPids), nullptr, 0,
      0x04, 0x00, 0x00, 0x00, 0x00,           // TCM: CCM only, complete (MEASURED 00 04 00 00)
-     false, "CALID-PLACEHOLDR", 0x00000000,
+     false, "  CANT FIND IT  ", 0x00000000,
      12, 2.0f, 14.662f, 13.0f, -1, 0x0D,   // RPM +12, ECT +2 C, own voltage, TSS -1 s; PID 1C JOBD+EOBD+OBD II (MEASURED)
      nullptr, 0},
 };

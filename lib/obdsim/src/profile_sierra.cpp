@@ -80,14 +80,14 @@ static const ModuleDef kModules[] = {
      0x07,        // MIS FUEL CCM
      0xEB,        // NMHC, NOx/SCR, boost, EGS, PM, EGR (compression set) - INFERRED for an L5P
      0x00, 0x41,  // stock: NMHC + PM incomplete 17 mi after a clear - INFERRED
-     0x00, true, "CALID-PLACEHOLDR", 0x00000000,
+     0x00, true, "   CONTINUITY   ", 0x00000000,
      0, 0.0f, 13.923f, 12.5f, 0, 0x01,   // run voltage MEASURED; KOEO INFERRED
      kM06, sizeof(kM06) / sizeof(kM06[0])},
     {"TCM", "TransmissionCtl", 0x7E2, 0x7EA, kTcmPids, sizeof(kTcmPids), nullptr, 0,
-     0x04, 0x00, 0x00, 0x00, 0x00, false, "CALID-PLACEHOLDR", 0x00000000,
+     0x04, 0x00, 0x00, 0x00, 0x00, false, "     MEMORY     ", 0x00000001,
      0, 0.0f, 13.886f, 12.5f, 0, 0x01, nullptr, 0},
-    {"ECU3", "NotCaptured", 0x7E6, 0x7EE, kEeePids, sizeof(kEeePids), kEeeRaw, 1,
-     0x04, 0x00, 0x00, 0x00, 0x00, false, "CALID-PLACEHOLDR", 0x00000000,
+    {"GPCM", "GlowPlugControl", 0x7E6, 0x7EE, kEeePids, sizeof(kEeePids), kEeeRaw, 1,
+     0x04, 0x00, 0x00, 0x00, 0x00, false, "   REFLECTION   ", 0x00000010,
      0, 0.0f, 13.809f, 12.5f, 0, 0x01, nullptr, 0},
 };
 
