@@ -160,10 +160,17 @@ static void stepGas(LiveState& s, ModelCtx& m, const Profile& p, const ModelIn& 
     if (cl && c.catSwitchRatio > 0.1f) {
       s.o2v[1] = 0.45f + 0.38f * c.catSwitchRatio * tanhf(3.0f * sinf(m.phase - 1.1f));
       s.o2v[3] = 0.45f + 0.38f * c.catSwitchRatio * tanhf(3.0f * sinf(m.phase + 0.2f));
+    } else if (cl) {
+      static float slowPhase = 0.0f;
+      slowPhase += 6.2831853f * (f / 13.0f) * dt;
+      if (slowPhase > 6.2831853f) slowPhase -= 6.2831853f;
+      s.o2v[1] = 0.45f + 0.28f * tanhf(8.0f * sinf(slowPhase - 1.1f));
+      s.o2v[3] = 0.45f + 0.28f * tanhf(8.0f * sinf(slowPhase + 0.2f));
     } else {
       s.o2v[1] = c.o2Rear[0];
       s.o2v[3] = c.o2Rear[1];
     }
+
     for (int i = 0; i < 4; i++) s.o2trimUsed[i] = false;
     if (c.o2TrimFront) {
       s.o2trimUsed[0] = s.o2trimUsed[2] = true;

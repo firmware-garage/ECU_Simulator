@@ -31,7 +31,7 @@ constexpr uint8_t PIN_SCL = 9;
 // goes to the GPIO listed as B below, and vice versa. The pin numbers
 // below are the swapped GPIO numbers, so turning an encoder clockwise
 // still increases its value, as before.
-constexpr uint8_t PIN_PROF_A = 7,  PIN_PROF_B = 6,  PIN_PROF_BTN = 10;  // profile select
+constexpr uint8_t PIN_PROF_A = 6,  PIN_PROF_B = 7,  PIN_PROF_BTN = 10;  // profile select
 constexpr uint8_t PIN_ECT_A = 2,   PIN_ECT_B = 1;                       // coolant temp
 constexpr uint8_t PIN_APP_A = 12,  PIN_APP_B = 11;                      // accelerator pedal
 constexpr uint8_t PIN_VSS_A = 14,  PIN_VSS_B = 13;                      // vehicle speed
